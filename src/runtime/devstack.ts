@@ -141,14 +141,12 @@ export async function isAppReachable(
     } catch (error) {
       const message = extractEventMessage(error);
       const isAbort = (error as { name?: string }).name === "AbortError";
-      if (
-        !(
-          message.includes("ECONNREFUSED") ||
-          message.includes("ENOTFOUND") ||
-          message.includes("EHOSTUNREACH") ||
-          isAbort
-        )
-      ) {
+      if (!(
+        message.includes("ECONNREFUSED") ||
+        message.includes("ENOTFOUND") ||
+        message.includes("EHOSTUNREACH") ||
+        isAbort
+      )) {
         return false;
       }
     }

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Refresh browser automation, cookie handling, lint tooling, and compatible transitive dependencies while preserving Node 24 and the one-day dependency cooldown.
+- Refresh browser automation, cookie handling, HTTP, WebSocket, and development dependencies while preserving Node 24 and the one-day dependency cooldown.
 
 ## 0.2.8 — 2026-11-15
 
