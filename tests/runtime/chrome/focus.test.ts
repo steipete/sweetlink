@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const connectMock = vi.fn();
 const resolveMock = vi.fn();
 
-vi.mock("@sweetlink-app/runtime/chrome/puppeteer", () => ({
+vi.mock("../../../src/runtime/chrome/puppeteer", () => ({
   connectPuppeteerBrowser: connectMock,
   resolvePuppeteerPage: resolveMock,
 }));
@@ -12,7 +12,7 @@ vi.mock("puppeteer-core", () => ({
   default: {},
 }));
 
-const focusModule = await import("@sweetlink-app/runtime/chrome/focus");
+const focusModule = await import("../../../src/runtime/chrome/focus");
 const { focusControlledChromePage } = focusModule;
 
 describe("focusControlledChromePage", () => {

@@ -5,16 +5,7 @@
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
-    "noEmit": false,
-    "paths": {
-      "@/*": ["./src/*"],
-      "@tests/*": ["./tests/*"],
-      "@sweetlink/shared": ["./shared/src/index.ts"],
-      "@sweetlink/shared/*": ["./shared/src/*"],
-      "@sweetlink/shared/node": ["./shared/src/node.ts"],
-      "@sweetlink-app": ["./src/index.ts"],
-      "@sweetlink-app/*": ["./src/*"]
-    }
+    "noEmit": false
   },
   "include": ["./src/**/*", "./daemon/src/**/*"],
   "exclude": ["./src/**/*.test.ts", "./daemon/src/**/*.test.ts"]

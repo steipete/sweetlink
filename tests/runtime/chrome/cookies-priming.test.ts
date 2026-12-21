@@ -29,7 +29,7 @@ const buildDeps = () => ({
   delay: delayMock,
 });
 
-const { primeControlledChromeCookies } = await import("../../../../src/runtime/chrome/cookies");
+const { primeControlledChromeCookies } = await import("../../../src/runtime/chrome/cookies");
 
 beforeEach(() => {
   collectChromeCookiesMock.mockReset();

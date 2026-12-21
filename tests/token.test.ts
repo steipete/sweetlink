@@ -32,7 +32,7 @@ vi.mock("../shared/src", async () => {
   };
 });
 
-const { fetchCliToken, resetCliTokenCache } = await import("../../src/token");
+const { fetchCliToken, resetCliTokenCache } = await import("../src/token");
 
 const baseConfig: CliConfig = {
   appLabel: "Sweetistics",

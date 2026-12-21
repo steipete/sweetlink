@@ -10,7 +10,7 @@ const fetchMock = vi.fn();
 // @ts-expect-error override global fetch for tests
 global.fetch = fetchMock;
 
-const { fetchJson } = await import("../../src/http");
+const { fetchJson } = await import("../src/http");
 
 describe("fetchJson", () => {
   beforeEach(() => {
