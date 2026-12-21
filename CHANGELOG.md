@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Start the daemon on Windows and other systems without `which` when mkcert is on PATH. Thanks @SebTardif (#34).
 - Refresh browser automation, cookie handling, HTTP, WebSocket, and development dependencies while preserving Node 24 and the one-day dependency cooldown.
 
 ## 0.2.8 — 2026-11-15

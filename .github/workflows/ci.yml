@@ -48,3 +48,29 @@ jobs:
         run: |
           node dist/src/index.js --help
           node dist/daemon/src/index.js --help
+
+  windows-tls:
+    name: Windows TLS bootstrap
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: corepack pnpm install --frozen-lockfile
+      - run: corepack pnpm build
+      - name: Check fresh and existing certificates without which
+        shell: pwsh
+        run: |
+          $bin = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/mkcert-bin"
+          $exe = Join-Path $bin 'mkcert.exe'
+          Invoke-WebRequest 'https://github.com/FiloSottile/mkcert/releases/download/v1.4.4/mkcert-v1.4.4-windows-amd64.exe' -OutFile $exe
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne 'D2660B50A9ED59EADA480750561C96ABC2ED4C9A38C6A24D93E30E0977631398') {
+            throw 'Unexpected mkcert.exe checksum'
+          }
+          node scripts/windows-tls.mjs $bin.FullName

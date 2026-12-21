@@ -835,6 +835,20 @@ function ensureObject(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+function resolveMkcert(): string | undefined {
+  if (process.platform !== "win32") {
+    return "mkcert";
+  }
+  // A bare executable name on Windows can select a project-local binary before PATH.
+  for (const entry of process.env.PATH?.split(path.delimiter) ?? []) {
+    const directory = entry.replace(/^"(.*)"$/, "$1");
+    if (!path.isAbsolute(directory)) continue;
+    const executable = path.join(directory, "mkcert.exe");
+    if (existsSync(executable)) return executable;
+  }
+  return undefined;
+}
+
 function ensureCertificates() {
   if (existsSync(CERT_PATH) && existsSync(KEY_PATH)) {
     return;
@@ -843,20 +857,21 @@ function ensureCertificates() {
   log("Generating SweetLink TLS certificates via mkcert...");
   mkdirSync(CERT_DIR, { recursive: true });
 
-  const mkcertLookup = spawnSync("which", ["mkcert"], { stdio: "pipe" });
-  if (mkcertLookup.status !== 0) {
-    throw new Error(
-      'mkcert is required but not found. Install via "brew install mkcert nss" and rerun pnpm sweetlink.',
-    );
+  const missing = "mkcert was not found on PATH. Install mkcert and restart sweetlinkd.";
+  const mkcert = resolveMkcert();
+  if (!mkcert) {
+    throw new Error(missing);
   }
-
-  const install = spawnSync("mkcert", ["-install"], { stdio: "inherit" });
+  const install = spawnSync(mkcert, ["-install"], { stdio: "inherit" });
+  if (install.error && "code" in install.error && install.error.code === "ENOENT") {
+    throw new Error(missing);
+  }
   if (install.status !== 0) {
     throw new Error("Failed to run mkcert -install");
   }
 
   const create = spawnSync(
-    "mkcert",
+    mkcert,
     ["-cert-file", CERT_PATH, "-key-file", KEY_PATH, "localhost", "127.0.0.1", "::1"],
     { stdio: "inherit" },
   );
