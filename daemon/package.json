@@ -39,9 +39,8 @@
     "url": "https://github.com/steipete/sweetlink/issues"
   },
   "dependencies": {
-    "@sweetlink/shared": "file:../shared",
-    "dotenv": "^17.4.2",
+    "dotenv": "^18.0.10",
     "random-word-slugs": "^0.1.7",
-    "ws": "^8.23.0"
+    "ws": "^8.23.4"
   }
 }

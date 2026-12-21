@@ -37,7 +37,7 @@ jobs:
       ci-check-events: '["push"]'
       node-version: '24'
       package-manager: pnpm
-      package-manager-version: '11.28.2'
+      package-manager-version: '12.30.1'
       test-command: pnpm lint && pnpm typecheck && pnpm test
       build-command: pnpm build
       smoke-command: ./node_modules/.bin/sweetlink --version && ./node_modules/.bin/sweetlink --help && ./node_modules/.bin/sweetlinkd --help
