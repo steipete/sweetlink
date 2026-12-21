@@ -37,45 +37,7 @@ describe("core/config-file", () => {
 
   it("parses sweetlink.json values when present", () => {
     const filePath = path.join(process.cwd(), "sweetlink.json");
-    writeFileSync(
-      filePath,
-      JSON.stringify({
-        appUrl: "http://localhost:4100",
-        prodUrl: "https://demo.sweetlink.test",
-        daemonUrl: "https://localhost:4456",
-        adminKey: "abc123",
-        port: 4100,
-        cookieMappings: [
-          {
-            hosts: ["example.dev", "*.demo.local"],
-            origins: ["https://x.com", "https://api.twitter.com"],
-          },
-        ],
-        healthChecks: {
-          paths: ["/api/health"],
-        },
-        smokeRoutes: {
-          defaults: ["timeline", "settings/account"],
-          presets: {
-            custom: ["foo", "bar"],
-          },
-        },
-        servers: [
-          {
-            env: "dev",
-            start: ["pnpm", "run", "dev"],
-            check: ["curl", "--fail", "http://localhost:4100/api/health"],
-            timeoutMs: 45_000,
-            cwd: "./apps/web",
-          },
-        ],
-      }),
-      "utf8",
-    );
-
-    const loaded = loadSweetLinkFileConfig();
-    expect(loaded.path).toEqual(filePath);
-    expect(loaded.config).toEqual({
+    const config = {
       appUrl: "http://localhost:4100",
       prodUrl: "https://demo.sweetlink.test",
       daemonUrl: "https://localhost:4456",
@@ -102,10 +64,40 @@ describe("core/config-file", () => {
           start: ["pnpm", "run", "dev"],
           check: ["curl", "--fail", "http://localhost:4100/api/health"],
           timeoutMs: 45_000,
-          cwd: path.join(process.cwd(), "apps", "web"),
+          cwd: "./apps/web",
         },
       ],
+    };
+    writeFileSync(filePath, JSON.stringify(config));
+
+    const loaded = loadSweetLinkFileConfig();
+    expect(loaded.path).toEqual(filePath);
+    expect(loaded.config).toEqual({
+      ...config,
+      servers: [{ ...config.servers[0], cwd: path.join(process.cwd(), "apps", "web") }],
     });
+  });
+
+  it("normalizes route lists and redirects once, ignoring empty presets", () => {
+    writeFileSync(
+      "sweetlink.json",
+      JSON.stringify({
+        smokeRoutes: {
+          defaults: " dashboard ",
+          presets: { main: [" ", null], custom: [" /reports ", 123, "/team"] },
+        },
+        redirects: { " /// ": " dashboard/// ", "settings/": "/", invalid: null },
+        servers: [{ env: " dev ", start: [" pnpm ", "", null, "dev"] }],
+      }),
+    );
+
+    const { config } = loadSweetLinkFileConfig();
+    expect(config.smokeRoutes).toEqual({
+      defaults: ["dashboard"],
+      presets: { custom: ["/reports", "/team"] },
+    });
+    expect(config.redirects).toEqual({ "/": "/dashboard", "/settings": "/" });
+    expect(config.servers).toEqual([{ env: "dev", start: ["pnpm", "dev"], cwd: process.cwd() }]);
   });
 
   it("normalizes dev server commands when provided as strings", () => {

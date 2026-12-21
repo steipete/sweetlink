@@ -5,41 +5,26 @@ import { createServer as createHttpsServer, request as httpsRequest } from "node
 import os from "node:os";
 import path from "node:path";
 import { URL } from "node:url";
-import { createSweetLinkCommandId, SWEETLINK_DEFAULT_PORT, SWEETLINK_HEARTBEAT_INTERVAL_MS, SWEETLINK_HEARTBEAT_TOLERANCE_MS, SWEETLINK_WS_PATH, verifySweetLinkToken, } from "../../shared/src/index.js";
+import { createSweetLinkCommandId, SWEETLINK_HEARTBEAT_INTERVAL_MS, SWEETLINK_HEARTBEAT_TOLERANCE_MS, SWEETLINK_WS_PATH, verifySweetLinkToken, } from "../../shared/src/index.js";
 import { readSweetLinkEnv } from "../../shared/src/env.js";
 import { resolveSweetLinkSecret } from "../../shared/src/node.js";
 import WebSocket, { WebSocketServer } from "ws";
 import { z } from "zod";
 import { generateSessionCodename } from "./codename.js";
 const SHUTDOWN_GRACE_MS = 1000;
-const unrefTimer = (handle) => {
-    const candidate = handle;
-    if (typeof candidate === "object" && candidate !== null && "unref" in candidate) {
-        const unref = candidate.unref;
-        if (typeof unref === "function") {
-            unref.call(candidate);
-        }
+function getErrorMessage(value) {
+    if (value instanceof Error)
+        return value.message || "Unknown error";
+    if (typeof value === "string")
+        return value || "Unknown error";
+    if (value &&
+        typeof value === "object" &&
+        "message" in value &&
+        typeof value.message === "string") {
+        return value.message.trim() || "Unknown error";
     }
-};
-const toError = (value) => {
-    if (value instanceof Error) {
-        return value;
-    }
-    if (typeof value === "string") {
-        return Object.assign(new Error(value), { cause: value });
-    }
-    if (value && typeof value === "object" && "message" in value) {
-        const candidate = value.message;
-        if (typeof candidate === "string" && candidate.trim().length > 0) {
-            return Object.assign(new Error(candidate.trim()), { cause: value });
-        }
-    }
-    return Object.assign(new Error("Unknown error"), { cause: value });
-};
-const getErrorMessage = (value) => {
-    const error = toError(value);
-    return error.message || "Unknown error";
-};
+    return "Unknown error";
+}
 const CERT_DIR = path.join(os.homedir(), ".sweetlink", "certs");
 const CERT_PATH = path.join(CERT_DIR, "localhost-cert.pem");
 const KEY_PATH = path.join(CERT_DIR, "localhost-key.pem");
@@ -177,48 +162,14 @@ const commandSchema = z.discriminatedUnion("type", [
     discoverSelectorsCommandSchema,
 ]);
 const timeoutOverrideSchema = z.number().finite().positive().optional();
-const resolveDaemonPort = (value) => {
-    if (value && typeof value === "object" && value !== null) {
-        const portCandidate = value.port;
-        if (typeof portCandidate === "number" && Number.isFinite(portCandidate) && portCandidate > 0) {
-            return portCandidate;
-        }
-    }
-    return SWEETLINK_DEFAULT_PORT;
-};
-const isSecretResolution = (value) => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-        return false;
-    }
-    const candidate = value;
-    if (typeof candidate.secret !== "string" || candidate.secret.length === 0) {
-        return false;
-    }
-    if (candidate.source !== "env" &&
-        candidate.source !== "file" &&
-        candidate.source !== "generated") {
-        return false;
-    }
-    if (candidate.path !== undefined && typeof candidate.path !== "string") {
-        return false;
-    }
-    return true;
-};
-const assertSecretResolution = (value) => {
-    if (!isSecretResolution(value)) {
-        throw new TypeError("SweetLink secret resolution payload is invalid");
-    }
-    return value;
-};
-const daemonPort = resolveDaemonPort(readSweetLinkEnv());
+const daemonPort = readSweetLinkEnv().port;
 export async function runDaemon() {
     try {
         if (await isDaemonAlreadyRunning(daemonPort)) {
             log(`SweetLink daemon already running on https://localhost:${daemonPort}; exiting.`);
             return;
         }
-        const rawSecretResolution = await resolveSweetLinkSecret({ autoCreate: true });
-        const { secret, source, path: secretPath } = assertSecretResolution(rawSecretResolution);
+        const { secret, source, path: secretPath } = await resolveSweetLinkSecret({ autoCreate: true });
         log(`SweetLink secret source: ${source}${secretPath ? ` (${secretPath})` : ""}`);
         ensureCertificates();
         const { cert, key } = loadCertificates();
@@ -241,8 +192,7 @@ export async function runDaemon() {
             log(`Received ${signal}, shutting down SweetLink daemon...`);
             wsServer.close();
             server.close(() => process.exit(0));
-            const shutdownTimer = setTimeout(() => process.exit(0), SHUTDOWN_GRACE_MS);
-            unrefTimer(shutdownTimer);
+            setTimeout(() => process.exit(0), SHUTDOWN_GRACE_MS).unref();
         }
     }
     catch (error) {
@@ -277,8 +227,7 @@ export class SweetLinkState {
     #sessions = new Map();
     constructor(secret) {
         this.#secret = secret;
-        const expiryInterval = setInterval(() => this.#expireStaleSessions(), SWEETLINK_HEARTBEAT_INTERVAL_MS);
-        unrefTimer(expiryInterval);
+        setInterval(() => this.#expireStaleSessions(), SWEETLINK_HEARTBEAT_INTERVAL_MS).unref();
     }
     verifyCliToken(token) {
         return verifySweetLinkToken({ secret: this.#secret, token, expectedScope: "cli" });
@@ -288,8 +237,7 @@ export class SweetLinkState {
         socket.on("message", (data) => {
             try {
                 const raw = decodeSocketPayload(data);
-                const parsedMessage = parseClientMessage(JSON.parse(raw));
-                const message = parsedMessage;
+                const message = clientMessageSchema.parse(JSON.parse(raw));
                 if (message.kind !== "register" &&
                     (!sessionId ||
                         message.sessionId !== sessionId ||
@@ -312,12 +260,6 @@ export class SweetLinkState {
                     case "console": {
                         this.#handleConsoleEvents(message.sessionId, message.events);
                         break;
-                    }
-                    default: {
-                        const exhaustiveCheck = message;
-                        // biome-ignore lint/suspicious/noExplicitAny: exhaustiveness guard for impossible state
-                        const kind = exhaustiveCheck?.kind ?? String(exhaustiveCheck);
-                        throw new Error(`Unhandled client message: ${kind}`);
                     }
                 }
             }
@@ -349,7 +291,6 @@ export class SweetLinkState {
                     consoleErrorsBuffered += 1;
                 }
             }
-            const lastConsoleEventAt = entry.lastConsoleEventAt ?? null;
             return {
                 sessionId: entry.metadata.sessionId,
                 codename: entry.metadata.codename,
@@ -364,7 +305,7 @@ export class SweetLinkState {
                 pendingCommandCount: entry.pending.size,
                 socketState: this.#socketStateToString(entry.socket.readyState),
                 userAgent: entry.metadata.userAgent,
-                lastConsoleEventAt,
+                lastConsoleEventAt: entry.lastConsoleEventAt,
             };
         });
     }
@@ -390,7 +331,6 @@ export class SweetLinkState {
                 reject(new Error("Command timed out"));
             }, timeoutMs);
             session.pending.set(commandId, {
-                commandId,
                 resolve: (result) => {
                     clearTimeout(timeout);
                     resolve(result);
@@ -583,7 +523,7 @@ async function handleHttpRequest(state, req, res) {
         try {
             const rawBody = await readJson(req);
             const { command, timeoutMs } = parseCommandRequest(rawBody);
-            const result = await state.sendCommand(sessionId, command, timeoutMs ?? 15_000);
+            const result = await state.sendCommand(sessionId, command, timeoutMs);
             respondJson(res, 200, { result });
         }
         catch (error) {
@@ -644,9 +584,6 @@ function decodeSocketPayload(data) {
         return Buffer.from(data).toString("utf8");
     }
     return Buffer.from([]).toString("utf8");
-}
-function parseClientMessage(raw) {
-    return clientMessageSchema.parse(raw);
 }
 function parseCommandRequest(raw) {
     const candidate = ensureObject(raw);

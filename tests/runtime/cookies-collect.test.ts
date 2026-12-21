@@ -24,16 +24,6 @@ vi.mock("@steipete/sweet-cookie", () => ({
   getCookies: getCookiesMock,
 }));
 
-vi.mock("tldjs", () => ({
-  getDomain: (uri: string) => {
-    try {
-      return new URL(uri).hostname;
-    } catch {
-      return null;
-    }
-  },
-}));
-
 const loadConfigMock = vi.fn(() => ({
   config: {
     cookieMappings: [

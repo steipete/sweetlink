@@ -1,18 +1,10 @@
 import path from "node:path";
 import type { Command } from "commander";
 import { sweetLinkEnv } from "../env.js";
-import type { CliConfig, DevBootstrapConfig } from "../types.js";
+import type { CliConfig, DevBootstrapConfig, ServerConfig } from "../types.js";
 import { formatAppLabel, normalizeAppLabel } from "../util/app-label.js";
 import { loadSweetLinkFileConfig } from "./config-file.js";
 import { readCommandOptions } from "./env.js";
-
-interface ResolvedServerConfig {
-  readonly env: string;
-  readonly start: string[] | null;
-  readonly check: string[] | null;
-  readonly cwd: string | null;
-  readonly timeoutMs: number | null;
-}
 
 export interface RootProgramOptions {
   readonly appLabel: string;
@@ -21,7 +13,7 @@ export interface RootProgramOptions {
   readonly adminKey: string | null;
   readonly devBootstrap: DevBootstrapConfig | null;
   readonly oauthScriptPath: string | null;
-  readonly servers: ResolvedServerConfig[];
+  readonly servers: ServerConfig[];
 }
 
 const normalizeUrlOption = (value: unknown, fallback: string): string => {
@@ -59,13 +51,11 @@ export const readRootProgramOptions = (command: Command): RootProgramOptions => 
     optionUrl = rawOptions.appUrl;
   } else if (typeof rawOptions.url === "string") {
     optionUrl = rawOptions.url;
-  } else {
-    optionUrl = undefined;
   }
   const optionPort = normalizePort(rawOptions.port);
-  const configPort = typeof config.port === "number" ? config.port : null;
+  const configPort = config.port ?? null;
 
-  const fallbackAppUrl = resolveDefaultAppUrl({
+  const appUrl = resolveDefaultAppUrl({
     optionUrl,
     optionPort,
     configAppUrl: config.appUrl,
@@ -99,7 +89,7 @@ export const readRootProgramOptions = (command: Command): RootProgramOptions => 
       }
     : null;
 
-  const servers: ResolvedServerConfig[] = (config.servers ?? []).map((server) => ({
+  const servers: ServerConfig[] = (config.servers ?? []).map((server) => ({
     env: server.env,
     start: server.start ?? null,
     check: server.check ?? null,
@@ -108,7 +98,7 @@ export const readRootProgramOptions = (command: Command): RootProgramOptions => 
   }));
 
   return {
-    appUrl: normalizeUrlOption(optionUrl, fallbackAppUrl),
+    appUrl,
     daemonUrl: normalizeUrlOption(rawOptions.daemonUrl, fallbackDaemonUrl),
     adminKey: normalizeAdminKey(fallbackAdminKey),
     devBootstrap,
@@ -122,10 +112,6 @@ export const readRootProgramOptions = (command: Command): RootProgramOptions => 
 export function resolveConfig(command: Command): CliConfig {
   const parent = command.parent ?? command;
   const options = readRootProgramOptions(parent);
-  const serversByEnv: Record<string, ResolvedServerConfig> = {};
-  for (const server of options.servers) {
-    serversByEnv[server.env] = server;
-  }
   return {
     appLabel: options.appLabel,
     adminApiKey: options.adminKey,
@@ -133,7 +119,7 @@ export function resolveConfig(command: Command): CliConfig {
     appBaseUrl: options.appUrl,
     daemonBaseUrl: options.daemonUrl,
     oauthScriptPath: options.oauthScriptPath,
-    servers: serversByEnv,
+    servers: Object.fromEntries(options.servers.map((server) => [server.env, server])),
   };
 }
 

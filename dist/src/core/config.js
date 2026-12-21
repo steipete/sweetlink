@@ -28,12 +28,9 @@ export const readRootProgramOptions = (command) => {
     else if (typeof rawOptions.url === "string") {
         optionUrl = rawOptions.url;
     }
-    else {
-        optionUrl = undefined;
-    }
     const optionPort = normalizePort(rawOptions.port);
-    const configPort = typeof config.port === "number" ? config.port : null;
-    const fallbackAppUrl = resolveDefaultAppUrl({
+    const configPort = config.port ?? null;
+    const appUrl = resolveDefaultAppUrl({
         optionUrl,
         optionPort,
         configAppUrl: config.appUrl,
@@ -72,7 +69,7 @@ export const readRootProgramOptions = (command) => {
         timeoutMs: typeof server.timeoutMs === "number" ? server.timeoutMs : null,
     }));
     return {
-        appUrl: normalizeUrlOption(optionUrl, fallbackAppUrl),
+        appUrl,
         daemonUrl: normalizeUrlOption(rawOptions.daemonUrl, fallbackDaemonUrl),
         adminKey: normalizeAdminKey(fallbackAdminKey),
         devBootstrap,
@@ -85,10 +82,6 @@ export const readRootProgramOptions = (command) => {
 export function resolveConfig(command) {
     const parent = command.parent ?? command;
     const options = readRootProgramOptions(parent);
-    const serversByEnv = {};
-    for (const server of options.servers) {
-        serversByEnv[server.env] = server;
-    }
     return {
         appLabel: options.appLabel,
         adminApiKey: options.adminKey,
@@ -96,7 +89,7 @@ export function resolveConfig(command) {
         appBaseUrl: options.appUrl,
         daemonBaseUrl: options.daemonUrl,
         oauthScriptPath: options.oauthScriptPath,
-        servers: serversByEnv,
+        servers: Object.fromEntries(options.servers.map((server) => [server.env, server])),
     };
 }
 const LOCAL_DEFAULT_URL = "http://localhost:3000";

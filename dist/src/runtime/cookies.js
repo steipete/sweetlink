@@ -6,7 +6,6 @@ import { getCookies } from "@steipete/sweet-cookie";
 import { loadSweetLinkFileConfig } from "../core/config-file.js";
 import { cliEnv } from "../env.js";
 import { describeUnknown } from "../util/errors.js";
-let tldPatchedForLocalhost;
 const PROTOCOL_PREFIX_PATTERN = regex.as("^[a-z]+://", "i");
 const LEADING_DOT_PATTERN = regex.as(String.raw `^\.`);
 const SECURE_PREFIX_PATTERN = regex.as("^__Secure-");
@@ -24,7 +23,6 @@ const resolveOracleInlineCookiesFile = () => {
 };
 /** Collects cookies from the main Chrome profile matching the provided URL. */
 export async function collectChromeCookies(targetUrl) {
-    await ensureTldPatchedForLocalhost();
     const debugCookies = cliEnv.cookieDebug;
     if (debugCookies) {
         console.log("Cookie sync debug enabled.");
@@ -62,7 +60,6 @@ export async function collectChromeCookies(targetUrl) {
 }
 /** Collects cookies for each domain and groups them by the originating host. */
 export async function collectChromeCookiesForDomains(domains) {
-    await ensureTldPatchedForLocalhost();
     const debugCookies = cliEnv.cookieDebug;
     const results = {};
     const inlineCookiesFile = resolveOracleInlineCookiesFile();
@@ -415,34 +412,6 @@ function tryParseUrl(candidate) {
         }
     }
 }
-async function ensureTldPatchedForLocalhost() {
-    if (tldPatchedForLocalhost) {
-        return;
-    }
-    try {
-        const importedModule = await import("tldjs");
-        const tld = resolveTldModule(importedModule);
-        if (tld && typeof tld.getDomain === "function") {
-            const originalGetDomain = tld.getDomain.bind(tld);
-            tld.getDomain = (uri) => {
-                const domain = originalGetDomain(uri);
-                if (domain) {
-                    return domain;
-                }
-                try {
-                    return new URL(uri).hostname ?? null;
-                }
-                catch {
-                    return null;
-                }
-            };
-            tldPatchedForLocalhost = true;
-        }
-    }
-    catch (error) {
-        console.warn("Failed to patch tldjs for localhost support:", error);
-    }
-}
 function sweetCookieToChromeCookieRecord(cookie) {
     const record = {
         name: cookie.name,
@@ -467,22 +436,5 @@ function resolveCookieSourceBase(cookie, fallback) {
         }
     }
     return fallback;
-}
-function resolveTldModule(value) {
-    if (typeof value !== "object" || value === null) {
-        return null;
-    }
-    const record = value;
-    if (typeof record.getDomain === "function") {
-        return record;
-    }
-    const defaultExport = record.default;
-    if (typeof defaultExport === "object" && defaultExport !== null) {
-        const defaultRecord = defaultExport;
-        if (typeof defaultRecord.getDomain === "function") {
-            return defaultRecord;
-        }
-    }
-    return null;
 }
 //# sourceMappingURL=cookies.js.map
