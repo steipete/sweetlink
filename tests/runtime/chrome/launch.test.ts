@@ -30,27 +30,27 @@ vi.mock("node:child_process", () => ({
 }));
 
 const saveDevToolsConfigMock = vi.fn().mockResolvedValue();
-vi.mock("@sweetlink-app/runtime/devtools", () => ({
+vi.mock("../../../src/runtime/devtools", () => ({
   saveDevToolsConfig: saveDevToolsConfigMock,
 }));
 
 const primeControlledChromeCookiesMock = vi.fn().mockResolvedValue();
-vi.mock("@sweetlink-app/runtime/chrome/cookies", () => ({
+vi.mock("../../../src/runtime/chrome/cookies", () => ({
   primeControlledChromeCookies: primeControlledChromeCookiesMock,
 }));
 
 const findAvailablePortMock = vi.fn().mockResolvedValue(9333);
-vi.mock("@sweetlink-app/runtime/chrome/reuse", () => ({
+vi.mock("../../../src/runtime/chrome/reuse", () => ({
   findAvailablePort: findAvailablePortMock,
 }));
 
-vi.mock("@sweetlink-app/env", () => ({
+vi.mock("../../../src/env", () => ({
   cliEnv: {
     chromePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   },
 }));
 
-const launchModule = await import("@sweetlink-app/runtime/chrome/launch");
+const launchModule = await import("../../../src/runtime/chrome/launch");
 const { launchChrome, launchControlledChrome, prepareChromeLaunch } = launchModule;
 
 describe("Chrome launch helpers", () => {
