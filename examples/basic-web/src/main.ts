@@ -17,9 +17,6 @@ declare global {
   interface Window {
     demo: DemoApi;
   }
-  interface GlobalThis {
-    demo: DemoApi;
-  }
 }
 
 const statusLog = document.querySelector<HTMLPreElement>('#status-log');
@@ -326,7 +323,7 @@ const demoApi: DemoApi = {
   },
 };
 
-globalThis.demo = demoApi;
+window.demo = demoApi;
 
 async function requestHandshake(): Promise<SweetLinkHandshakeResponse> {
   appendStatus('Requesting SweetLink handshake…');

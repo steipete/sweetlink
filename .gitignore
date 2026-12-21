@@ -20,6 +20,7 @@ tmp/
 .parcel-cache/
 
 # Build artifacts
+examples/basic-web/dist/
 dist-*/
 build/
 .next/

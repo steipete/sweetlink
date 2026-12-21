@@ -1,16 +1,11 @@
 {
-  "extends": "../../tsconfig.build.json",
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "module": "esnext",
-    "moduleResolution": "node",
+    "rootDir": "../..",
     "target": "esnext",
-    "strict": true,
-    "types": ["vite/client", "node"],
-    "allowJs": false,
     "paths": {
       "sweetlink/runtime/browser": ["../../src/runtime/browser/index.ts"]
     }
   },
-  "include": ["src/**/*", "vite.config.ts"],
-  "exclude": ["dist", "server.ts", "server/**/*"]
+  "include": ["src/**/*", "vite.config.ts"]
 }
