@@ -52,7 +52,10 @@ export const readRootProgramOptions = (command: Command): RootProgramOptions => 
   }>(command);
   const { config } = loadSweetLinkFileConfig();
   let optionUrl: string | undefined;
-  if (typeof rawOptions.appUrl === "string") {
+  if (
+    typeof rawOptions.appUrl === "string" &&
+    command.getOptionValueSourceWithGlobals("appUrl") !== "default"
+  ) {
     optionUrl = rawOptions.appUrl;
   } else if (typeof rawOptions.url === "string") {
     optionUrl = rawOptions.url;

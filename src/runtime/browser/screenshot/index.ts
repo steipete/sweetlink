@@ -1,4 +1,7 @@
-import type { SweetLinkScreenshotCommand, SweetLinkScreenshotResultData } from "@sweetlink/shared";
+import type {
+  SweetLinkScreenshotCommand,
+  SweetLinkScreenshotResultData,
+} from "../../../../shared/src/index.js";
 import type { ScreenshotTargetInfo, SweetLinkScreenshotHooks } from "../types.js";
 import { getBrowserWindow } from "../utils/environment.js";
 import { clamp } from "../utils/number.js";

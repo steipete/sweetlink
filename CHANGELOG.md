@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Honor `--port` and the global `--url` alias ahead of configured defaults, and keep admin keys out of CLI help.
+- Keep the active browser session connected when a replaced socket closes late, and resolve browser types without private workspace aliases.
 - Start the daemon on Windows and other systems without `which` when mkcert is on PATH. Thanks @SebTardif (#34).
 - Refresh browser automation, cookie handling, HTTP, WebSocket, and development dependencies while preserving Node 24 and the one-day dependency cooldown.
 

@@ -1,4 +1,4 @@
-import type { SweetLinkScreenshotCommand } from "@sweetlink/shared";
+import type { SweetLinkScreenshotCommand } from "../../../../shared/src/index.js";
 import type { ScreenshotTargetInfo } from "../types.js";
 
 export const HTML2CANVAS_TARGET_ATTR = "data-sweetlink-html2canvas-target";

@@ -1,4 +1,4 @@
-import type { SweetLinkScreenshotResultData } from "@sweetlink/shared";
+import type { SweetLinkScreenshotResultData } from "../../../../../shared/src/index.js";
 import { loadDomToImage, recordScreenshotError } from "../utils.js";
 
 export async function captureWithDomToImage(

@@ -4,6 +4,8 @@ summary: 'How to embed the SweetLink browser runtime into your web app using the
 
 # SweetLink Browser Runtime
 
+Import browser types directly from `sweetlink/runtime/browser`. The package includes the shared declarations. When you replace an active session, late events from its old socket no longer affect the new connection.
+
 SweetLink now ships a browser-ready runtime so any app can bootstrap the in-tab client without copying the Sweetistics monorepo glue. The runtime lives under `sweetlink/runtime/browser` and provides the exact session features used in production.
 
 ## Installation

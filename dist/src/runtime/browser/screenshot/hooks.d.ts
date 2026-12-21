@@ -1,4 +1,4 @@
-import type { SweetLinkScreenshotCommand } from "@sweetlink/shared";
+import type { SweetLinkScreenshotCommand } from "../../../../shared/src/index.js";
 import { z } from "zod";
 import type { ScreenshotTargetInfo } from "../types.js";
 type HookRunner = (clientWindow: Window, document_: Document, target: HTMLElement) => Promise<void> | void;
