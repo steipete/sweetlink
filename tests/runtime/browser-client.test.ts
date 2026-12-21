@@ -1,3 +1,4 @@
+import { captureConsole } from "../../src/runtime/browser/utils/console.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { createSweetLinkClient, type SweetLinkClient } from "../../src/runtime/browser/index.js";
 
@@ -60,4 +61,35 @@ it("rejects startup when the socket closes before opening", async () => {
   });
   await expect(connect(client, "early")).rejects.toThrow("closed before opening");
   expect(client.getCurrentSession()).toBeNull();
+});
+
+it("buffers console events and still forwards the original arguments", async () => {
+  const log = vi.fn();
+  vi.stubGlobal("WebSocket", TestSocket);
+  vi.stubGlobal("console", { log, info: vi.fn(), warn: vi.fn(), error: vi.fn() });
+  const client = createSweetLinkClient();
+  await connect(client, "capture");
+  console.log("value", 123n);
+  expect(log).toHaveBeenCalledWith("value", 123n);
+  expect(client.getCurrentSession()?.consoleBuffer.at(-1)).toMatchObject({
+    level: "log",
+    args: ["value", "123"],
+  });
+  client.teardown();
+});
+
+it("restores only the intercepted console methods after script capture", () => {
+  const log = vi.fn();
+  const warn = vi.fn();
+  vi.stubGlobal("console", { log, warn });
+  const capture = vi.fn();
+  const restore = captureConsole(["log"], capture);
+  console.log("captured");
+  console.warn("not captured");
+  restore();
+  console.log("restored");
+  expect(capture).toHaveBeenCalledExactlyOnceWith("log", ["captured"]);
+  expect(log.mock.calls).toEqual([["captured"], ["restored"]]);
+  expect(warn).toHaveBeenCalledExactlyOnceWith("not captured");
+  expect(console.log).toBe(log);
 });

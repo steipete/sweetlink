@@ -67,24 +67,15 @@ function resolveDiscoveryRoot(scopeSelector) {
     if (main) {
         return main;
     }
-    const rawBody = document.body;
-    return rawBody ?? document.documentElement;
+    return document.body ?? document.documentElement;
 }
 function collectCandidateShapes(root) {
-    const seen = new Set();
-    const shapes = [];
+    const shapes = new Map();
     const push = (element, hook, baseScore, selector) => {
-        if (seen.has(element)) {
-            const existing = shapes.find((entry) => entry.element === element);
-            if (existing && baseScore > existing.baseScore) {
-                existing.baseScore = baseScore;
-                existing.hook = hook;
-                existing.selector = selector;
-            }
-            return;
+        const existing = shapes.get(element);
+        if (!existing || baseScore > existing.baseScore) {
+            shapes.set(element, { element, hook, baseScore, selector });
         }
-        seen.add(element);
-        shapes.push({ element, hook, baseScore, selector });
     };
     for (const element of root.querySelectorAll("[data-sweetlink-target]")) {
         const target = element.dataset.sweetlinkTarget;
@@ -114,7 +105,7 @@ function collectCandidateShapes(root) {
     if (root instanceof HTMLElement) {
         push(root, Object.hasOwn(root.dataset, "sweetlinkTarget") ? "data-target" : "structure", 50, createStructuralSelector(root));
     }
-    return shapes;
+    return [...shapes.values()];
 }
 function deduplicateCandidates(candidates) {
     const bySelector = new Map();
@@ -140,7 +131,7 @@ function escapeCss(value) {
 }
 function createStructuralSelector(element) {
     const segments = [];
-    const documentBody = document.body ?? null;
+    const documentBody = document.body;
     const documentElement = document.documentElement instanceof HTMLElement ? document.documentElement : null;
     const visit = (currentElement, depth) => {
         if (depth >= 8) {

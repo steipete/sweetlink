@@ -4,10 +4,3 @@ export const getBrowserWindow = (): Window | null => {
   }
   return window;
 };
-
-export const getDocument = (): Document | null => {
-  if (typeof document === "undefined") {
-    return null;
-  }
-  return document;
-};

@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { loadDefaultExportFromUrl } from "../module-loader.js";
 import { getBrowserWindow } from "../utils/environment.js";
-import { clamp } from "../utils/number.js";
-import { isRecord, toTrimmedNonEmptyString } from "../utils/object.js";
+import { delay } from "../../../util/time.js";
+import { toTrimmedNonEmptyString } from "../utils/object.js";
 const scrollIntoViewHookSchema = z
     .object({
     type: z.literal("scrollIntoView"),
@@ -38,7 +38,7 @@ const scriptHookSchema = z
     code: z.string().min(1),
 })
     .passthrough();
-export const screenshotHookSchema = z.discriminatedUnion("type", [
+const screenshotHookSchema = z.discriminatedUnion("type", [
     scrollIntoViewHookSchema,
     waitForSelectorHookSchema,
     waitForIdleHookSchema,
@@ -67,12 +67,6 @@ export const createHookRunner = (source) => {
         const runner = await loadRunner();
         await runner(clientWindow, document_, target);
     };
-};
-const isPromiseLike = (value) => {
-    if (!isRecord(value)) {
-        return false;
-    }
-    return typeof value.then === "function";
 };
 export async function applyScreenshotPreHooks(command, initialTarget) {
     const hooks = parseScreenshotHooks(command.hooks);
@@ -112,17 +106,11 @@ export async function applyScreenshotPreHooks(command, initialTarget) {
                 await runHookScript(hook.code, initialTarget.target);
                 return;
             }
-            default: {
-                /* ignore unsupported hook */
-                return;
-            }
         }
     };
-    let hookChain = Promise.resolve();
     for (const hook of hooks) {
-        hookChain = hookChain.then(() => runHook(hook));
+        await runHook(hook);
     }
-    await hookChain;
 }
 function parseScreenshotHooks(candidate) {
     if (!Array.isArray(candidate)) {
@@ -207,16 +195,12 @@ function waitForAnimationFrame() {
         });
     });
 }
-export const delay = (ms) => new Promise((resolve) => setTimeout(resolve, clamp(ms, 0, Number.POSITIVE_INFINITY)));
 async function runHookScript(code, target) {
     const normalizedCode = toTrimmedNonEmptyString(code);
     if (!normalizedCode) {
         return;
     }
     const runner = createHookRunner(normalizedCode);
-    const result = runner(getBrowserWindow() ?? window, document, target);
-    if (isPromiseLike(result)) {
-        await result;
-    }
+    await runner(getBrowserWindow() ?? window, document, target);
 }
 //# sourceMappingURL=hooks.js.map

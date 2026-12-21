@@ -1,5 +1,4 @@
-import type { SweetLinkConsoleLevel } from "../../../../shared/src/index.js";
-export declare const CONSOLE_LEVELS: SweetLinkConsoleLevel[];
-export declare function getConsoleMethod<Level extends SweetLinkConsoleLevel>(target: Console, level: Level): Console[Level] | undefined;
-export declare function setConsoleMethod<Level extends SweetLinkConsoleLevel>(target: Console, level: Level, function_: Console[Level] | undefined): void;
+import type { SweetLinkConsoleEvent, SweetLinkConsoleLevel } from "../../../../shared/src/index.js";
+export declare function captureConsole(levels: readonly SweetLinkConsoleLevel[], capture: (level: SweetLinkConsoleLevel, args: unknown[]) => void): () => void;
+export declare function createConsoleEvent(level: SweetLinkConsoleLevel, args: unknown[]): SweetLinkConsoleEvent;
 //# sourceMappingURL=console.d.ts.map
