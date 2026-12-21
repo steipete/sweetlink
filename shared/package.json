@@ -37,7 +37,7 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/steipete/sweetlink.git",
-    "directory": "apps/sweetlink/shared"
+    "directory": "shared"
   },
   "bugs": {
     "url": "https://github.com/steipete/sweetlink/issues"

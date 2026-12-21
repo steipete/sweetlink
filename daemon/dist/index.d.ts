@@ -1,3 +1,1 @@
-#!/usr/bin/env node
-import 'dotenv/config';
-//# sourceMappingURL=index.d.ts.map
+import "../../dist/daemon/src/index.js";
