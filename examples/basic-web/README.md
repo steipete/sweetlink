@@ -24,4 +24,8 @@ pnpm --filter @sweetlink/example-basic-web build
 pnpm --filter @sweetlink/example-basic-web start
 ```
 
-This starts a Node HTTP server serving the built client. Keep this example on a trusted local machine. Protect the [handshake endpoint](../../docs/backend.md) with operator authorization before adapting it to a hosted app.
+Build before running `start` or `preview`. The build type-checks the browser client and generates the server and Vite assets under `dist/`. Development, preview and the compiled HTTP server share the [API handlers](server/api.ts).
+
+The optional MCP examples on the page assume a host project with its own `mcp:call` script and a configured Chrome DevTools server. In the standalone checkout, use `pnpm sweetlink selectors SESSION --json` to inspect targets and `pnpm sweetlink console SESSION` to read browser messages.
+
+Keep this example on a trusted local machine. Protect the [handshake endpoint](../../docs/backend.md) with operator authorization before adapting it to a hosted app.

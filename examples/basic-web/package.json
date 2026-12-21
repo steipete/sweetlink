@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --project tsconfig.server.json && vite build",
+    "build": "tsc --project tsconfig.json --noEmit --incremental false && tsc --project tsconfig.server.json && vite build",
     "preview": "vite preview",
     "start": "node dist/server/server.js"
   },
