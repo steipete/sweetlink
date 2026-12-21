@@ -2,9 +2,13 @@
 
 ## Unreleased
 
+## 0.2.9 — 2026-12-21
+
+**Highlights:** Fix double clicks that left checkboxes unchanged, keep admin keys out of CLI help, and launch the bundled daemon without a global install.
+
 - Dispatch one click per `sweetlink click` so checkboxes toggle once and `--no-bubbles` keeps the event from bubbling.
-- Launch the bundled daemon without a global `sweetlinkd` and restore the documented `pnpm sweetlink` and `pnpm sweetlink:daemon` commands in source checkouts. The private `sweetlink-daemon` command now runs the same build.
 - Honor `--port` and the global `--url` alias ahead of configured defaults, and keep admin keys out of CLI help.
+- Launch the bundled daemon without a global `sweetlinkd` and restore the documented `pnpm sweetlink` and `pnpm sweetlink:daemon` commands in source checkouts. The private `sweetlink-daemon` command now runs the same build.
 - Keep the active browser session connected when a replaced socket closes late, and resolve browser types without private workspace aliases.
 - Start the daemon on Windows and other systems without `which` when mkcert is on PATH. Thanks @SebTardif (#34).
 - Refresh browser automation, cookie handling, HTTP, WebSocket, and development dependencies while preserving Node 24 and the one-day dependency cooldown.
