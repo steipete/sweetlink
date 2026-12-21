@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { SweetLinkCommandResult, SweetLinkScreenshotRenderer } from "../../shared/src";
+import type { SweetLinkCommandResult } from "../../shared/src";
 import type { ScreenshotFallbackContext } from "../../src/runtime/screenshot";
 import type { CliConfig } from "../../src/types";
 
@@ -145,9 +145,7 @@ describe("tryHtmlToImageFallback", () => {
     servers: {},
   };
 
-  const baseContext: ScreenshotFallbackContext & {
-    readonly rendererOverride: SweetLinkScreenshotRenderer;
-  } = {
+  const baseContext: ScreenshotFallbackContext = {
     rendererOverride: "puppeteer",
     failureReason: "timeout",
     config,

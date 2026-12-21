@@ -1,7 +1,6 @@
 import type { Command } from "commander";
 import { analyzeConsoleWithCodex } from "../codex.js";
 import { resolveConfig } from "../core/config.js";
-import { readCommandOptions } from "../core/env.js";
 import { sweetLinkDebug } from "../env.js";
 import { renderCommandResult } from "../runtime/scripts.js";
 import {
@@ -42,7 +41,7 @@ export function registerClickCommand(program: Command): void {
     .option("--prompt <prompt>", "Send console output after the click to Codex for analysis")
     .addOption(program.createOption("--question <prompt>").hideHelp())
     .action(async function (this: Command, sessionId: string) {
-      const options = readCommandOptions<ClickCommandOptions>(this);
+      const options = this.optsWithGlobals<ClickCommandOptions>();
       const selector = options.selector?.trim();
       if (!selector) {
         throw new Error("A --selector value is required for sweetlink click");

@@ -1,4 +1,4 @@
-import type { SweetLinkCommandResult, SweetLinkCommandResultError, SweetLinkScreenshotRenderer } from "../../shared/src/index.js";
+import type { SweetLinkCommandResult, SweetLinkCommandResultError, SweetLinkScreenshotCommand, SweetLinkScreenshotRenderer, SweetLinkScreenshotResultData } from "../../shared/src/index.js";
 import type { CliConfig } from "../types.js";
 export interface DevToolsCaptureOptions {
     readonly devtoolsUrl: string;
@@ -7,27 +7,13 @@ export interface DevToolsCaptureOptions {
     readonly quality: number;
     readonly outputPath: string;
 }
-export interface SweetLinkScreenshotResultPayload {
-    readonly mimeType: "image/jpeg";
-    readonly base64: string;
-    readonly width: number;
-    readonly height: number;
-    readonly renderer: SweetLinkScreenshotRenderer;
-}
 export type ScreenshotFallbackContext = {
     readonly config: CliConfig;
     readonly token: string;
     readonly sessionId: string;
-    readonly payload: {
-        readonly type: "screenshot";
-        readonly id: string;
-        readonly mode: "full" | "element";
-        readonly selector?: string;
-        readonly quality: number;
-        readonly timeoutMs: number;
-        readonly renderer?: SweetLinkScreenshotRenderer;
-        readonly hooks?: unknown;
-    };
+    readonly payload: SweetLinkScreenshotCommand;
+    readonly rendererOverride: SweetLinkScreenshotRenderer;
+    readonly failureReason?: string | null;
     readonly outputPath: string;
     readonly prompt: string | undefined;
     readonly suppressOutput: boolean;
@@ -54,10 +40,7 @@ export declare function maybeDescribeScreenshot(prompt: string | undefined, imag
     silent?: boolean;
     appLabel?: string;
 }): Promise<void>;
-export declare function tryHtmlToImageFallback(context: ScreenshotFallbackContext & {
-    readonly rendererOverride: SweetLinkScreenshotRenderer;
-    readonly failureReason?: string | null;
-}): Promise<HtmlToImageFallbackOutcome>;
+export declare function tryHtmlToImageFallback(context: ScreenshotFallbackContext): Promise<HtmlToImageFallbackOutcome>;
 export declare function attemptDevToolsCapture(options: DevToolsCaptureOptions): Promise<{
     width: number;
     height: number;
@@ -67,5 +50,5 @@ export declare function attemptDevToolsCapture(options: DevToolsCaptureOptions):
 export declare function tryDevToolsRecovery(context: DevToolsRecoveryContext): Promise<boolean>;
 export declare function persistScreenshotResult(outputPath: string, result: SweetLinkCommandResult, options?: {
     silent?: boolean;
-}): Promise<SweetLinkScreenshotResultPayload>;
+}): Promise<SweetLinkScreenshotResultData>;
 //# sourceMappingURL=screenshot.d.ts.map

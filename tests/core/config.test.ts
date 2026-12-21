@@ -5,12 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 const OAUTH_HANDLER_PATTERN = regex.as(String.raw`handlers\/oauth\.ts$`);
 const FILE_OAUTH_PATTERN = regex.as(String.raw`file-oauth\.ts$`);
 
-const readOptionsMock = vi.fn();
 const loadFileConfigMock = vi.fn();
-
-vi.mock("../../src/core/env", () => ({
-  readCommandOptions: readOptionsMock,
-}));
 
 vi.mock("../../src/core/config-file", () => ({
   loadSweetLinkFileConfig: loadFileConfigMock,
@@ -33,14 +28,13 @@ const { readRootProgramOptions, resolveConfig } = await import("../../src/core/c
 
 describe("readRootProgramOptions", () => {
   it("prefers CLI overrides for URLs, labels, and oauth scripts", () => {
-    readOptionsMock.mockReturnValue({
-      appUrl: "https://cli.app.dev",
-      daemonUrl: "https://cli.daemon.dev",
-      adminKey: "cli-admin",
-      appLabel: " CLI Label ",
-      port: "4100",
-      oauthScript: "./handlers/oauth.ts",
-    });
+    const root = new Command()
+      .setOptionValue("appUrl", "https://cli.app.dev")
+      .setOptionValue("daemonUrl", "https://cli.daemon.dev")
+      .setOptionValue("adminKey", "cli-admin")
+      .setOptionValue("appLabel", " CLI Label ")
+      .setOptionValue("port", "4100")
+      .setOptionValue("oauthScript", "./handlers/oauth.ts");
     loadFileConfigMock.mockReturnValue({
       config: {
         appUrl: "https://file.app.dev",
@@ -58,7 +52,7 @@ describe("readRootProgramOptions", () => {
       },
     });
 
-    const options = readRootProgramOptions(new Command());
+    const options = readRootProgramOptions(root.command("sessions"));
 
     expect(options.appUrl).toBe("https://cli.app.dev");
     expect(options.daemonUrl).toBe("https://cli.daemon.dev");
@@ -69,7 +63,6 @@ describe("readRootProgramOptions", () => {
   });
 
   it("falls back to config + env defaults when CLI input is missing", () => {
-    readOptionsMock.mockReturnValue({ port: 5173 });
     loadFileConfigMock.mockReturnValue({
       config: {
         appUrl: "https://file.app.dev",
@@ -81,7 +74,7 @@ describe("readRootProgramOptions", () => {
       },
     });
 
-    const options = readRootProgramOptions(new Command());
+    const options = readRootProgramOptions(new Command().setOptionValue("port", 5173));
 
     expect(options.appUrl).toBe("https://file.app.dev:5173/");
     expect(options.daemonUrl).toBe("https://file.daemon.dev");
@@ -92,7 +85,6 @@ describe("readRootProgramOptions", () => {
 
 describe("resolveConfig", () => {
   it("maps server entries by environment", () => {
-    readOptionsMock.mockReturnValue({});
     loadFileConfigMock.mockReturnValue({
       config: {
         appUrl: "https://file.app.dev",

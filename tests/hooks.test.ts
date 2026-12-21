@@ -13,12 +13,6 @@ describe("buildScreenshotHooks", () => {
     const hooks = buildScreenshotHooks({
       selector: "#card",
       scrollIntoView: false,
-      scrollSelector: undefined,
-      waitSelector: undefined,
-      waitVisible: undefined,
-      waitTimeout: undefined,
-      delayMs: undefined,
-      beforeScript: undefined,
     });
 
     expect(hooks).toEqual(defaultElementHooks);
@@ -45,16 +39,25 @@ describe("buildScreenshotHooks", () => {
     ]);
   });
 
+  it("runs full-page scroll and wait overrides before an explicit delay", () => {
+    expect(
+      buildScreenshotHooks({
+        selector: null,
+        scrollIntoView: true,
+        waitSelector: "#ready",
+        delayMs: 12.5,
+      }),
+    ).toEqual([
+      { type: "scrollIntoView", selector: undefined, block: "center" },
+      { type: "waitForSelector", selector: "#ready", visibility: "visible", timeoutMs: 12_000 },
+      { type: "wait", ms: 12 },
+    ]);
+  });
+
   it("adds a small idle wait for full-page captures", () => {
     const hooks = buildScreenshotHooks({
       selector: null,
       scrollIntoView: false,
-      scrollSelector: undefined,
-      waitSelector: undefined,
-      waitVisible: undefined,
-      waitTimeout: undefined,
-      delayMs: undefined,
-      beforeScript: undefined,
     });
 
     expect(hooks).toEqual([{ type: "waitForIdle", frameCount: 1, timeoutMs: 2000 }]);

@@ -13,7 +13,6 @@ import { registerRunJsCommand } from "./commands/run-js.js";
 import { registerTrustCaCommand } from "./commands/trust-ca.js";
 import { resolveConfig } from "./core/config.js";
 import { loadSweetLinkFileConfig } from "./core/config-file.js";
-import { readCommandOptions } from "./core/env.js";
 import { cleanupControlledChromeRegistry, registerControlledChromeInstance, } from "./devtools-registry.js";
 import { sweetLinkCliTestMode, sweetLinkDebug, sweetLinkEnv } from "./env.js";
 import { fetchJson } from "./http.js";
@@ -25,7 +24,7 @@ import { attemptTwitterOauthAutoAccept, collectBootstrapDiagnostics, connectToDe
 import { fetchNextDevtoolsErrors } from "./runtime/next-devtools.js";
 import { attemptDevToolsCapture, maybeDescribeScreenshot, persistScreenshotResult, tryDevToolsRecovery, tryHtmlToImageFallback, } from "./runtime/screenshot.js";
 import { renderCommandResult, resolveHookSnippet } from "./runtime/scripts.js";
-import { buildClickScript, fetchConsoleEvents, fetchSessionSummaries, formatSessionHeadline, getSessionSummaryById, isSweetLinkSelectorCandidate, isSweetLinkSelectorDiscoveryResult, resolvePromptOption, resolveSessionIdFromHint, } from "./runtime/session.js";
+import { buildClickScript, fetchConsoleEvents, fetchSessionSummaries, formatSessionHeadline, getSessionSummaryById, isSweetLinkSelectorCandidate, isSweetLinkSelectorDiscoveryResult, resolvePromptOption, resolveSessionIdFromHint, sendSessionCommand, } from "./runtime/session.js";
 import { buildSmokeRouteUrl, clearSmokeProgress, consoleEventIndicatesAuthIssue, consoleEventIndicatesRuntimeError, DEFAULT_SMOKE_ROUTES, deriveSmokeRoutes, ensureSweetLinkSessionConnected, formatConsoleEventSummary, loadSmokeProgressIndex, navigateSweetLinkSession, saveSmokeProgressIndex, triggerSweetLinkCliAuto, waitForSmokeRouteReady, } from "./runtime/smoke.js";
 import { buildWaitCandidateUrls, configurePathRedirects, matchesCliLocation, } from "./runtime/url.js";
 import { formatPathForDisplay } from "./util/path.js";
@@ -752,7 +751,7 @@ program
     .option("--timeout <seconds>", "Per-route timeout in seconds (default 45)", Number)
     .option("--resume", "Resume from the last completed route", false)
     .action(async function () {
-    const options = readCommandOptions(this);
+    const options = this.optsWithGlobals();
     const routes = deriveSmokeRoutes(options.routes, DEFAULT_SMOKE_ROUTES);
     if (routes.length === 0) {
         console.log("No routes specified for the smoke test. Provide --routes or keep the default set.");
@@ -836,7 +835,7 @@ program
     }
     const rendererOverride = method === "html2canvas" || method === "html-to-image" ? method : undefined;
     const beforeScriptCode = await resolveHookSnippet(options.beforeScript);
-    const commandOptions = readCommandOptions(command);
+    const commandOptions = command.optsWithGlobals();
     const presetCandidate = commandOptions.preset ?? options.preset;
     const presetRaw = typeof presetCandidate === "string" ? presetCandidate.trim() : "";
     const presetName = presetRaw.toLowerCase();
@@ -848,7 +847,7 @@ program
             throw new Error(`Screenshot preset "${presetRaw}" is no longer supported. The built-in hooks cover the previous behaviour.`);
         }
     }
-    const hookOptions = {
+    const hooks = buildScreenshotHooks({
         selector: options.selector ?? null,
         scrollIntoView: Boolean(options.scrollIntoView),
         scrollSelector: options.scrollSelector,
@@ -861,8 +860,7 @@ program
             ? options.delay
             : undefined,
         beforeScript: beforeScriptCode ?? undefined,
-    };
-    const hooks = buildScreenshotHooks(hookOptions);
+    });
     if (hooks.length > 0) {
         logInfo(`Applying ${hooks.length} pre-capture hook${hooks.length === 1 ? "" : "s"} before screenshot.`);
     }
@@ -878,15 +876,7 @@ program
         renderer: rendererOverride,
         hooks: hooks.length > 0 ? hooks : undefined,
     };
-    const response = await fetchJson(`${config.daemonBaseUrl}/sessions/${encodeURIComponent(resolvedSessionId)}/command`, {
-        method: "POST",
-        headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-    });
-    const { result } = response;
+    const result = await sendSessionCommand(config, token, resolvedSessionId, payload);
     if (!result.ok) {
         let failedResult = result;
         if (rendererOverride) {
@@ -952,22 +942,13 @@ program
         }
         return 20;
     })();
-    const payload = {
+    const result = await sendSessionCommand(config, token, resolvedSessionId, {
         type: "discoverSelectors",
         id: createSweetLinkCommandId(),
         scopeSelector: options.scope ?? null,
         limit,
         includeHidden: Boolean(options.includeHidden),
-    };
-    const response = await fetchJson(`${config.daemonBaseUrl}/sessions/${encodeURIComponent(resolvedSessionId)}/command`, {
-        method: "POST",
-        headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
     });
-    const { result } = response;
     if (!result.ok) {
         renderCommandResult(result);
         process.exitCode = 1;
@@ -975,7 +956,7 @@ program
     }
     const raw = result.data;
     let candidates = [];
-    if (Array.isArray(raw) && raw.every((candidate) => isSweetLinkSelectorCandidate(candidate))) {
+    if (Array.isArray(raw) && raw.every(isSweetLinkSelectorCandidate)) {
         candidates = [...raw];
     }
     else if (isSweetLinkSelectorDiscoveryResult(raw)) {
@@ -1447,7 +1428,7 @@ async function runSweetLinkSmoke(params, command) {
     let session = initialSession;
     const failures = [];
     for (let routeIndex = startIndex; routeIndex < params.routes.length; routeIndex += 1) {
-        // biome-ignore lint/performance/noAwaitInLoops: smoke routes must execute sequentially to reuse evolving session state.
+        // Each smoke route inherits the previous route’s session state.
         const result = await executeSmokeRoute(context, { session, lastKnownUrl }, params.routes[routeIndex], routeIndex);
         session = result.session;
         lastKnownUrl = result.lastKnownUrl;
@@ -1486,7 +1467,6 @@ export const __sweetlinkCliTestHelpers = {
     deriveDevtoolsLinkInfo,
     buildClickScript,
 };
-/* biome-ignore lint/performance/noBarrelFile: CLI entrypoint intentionally re-exports runtime helpers for compatibility. */
 export { diagnosticsContainBlockingIssues, logBootstrapDiagnostics } from "./runtime/devtools.js";
 export { buildClickScript, fetchConsoleEvents, fetchSessionSummaries, formatSessionHeadline, resolvePromptOption, resolveSessionIdFromHint, } from "./runtime/session.js";
 async function devtoolsAuthorize(options, command) {

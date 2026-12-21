@@ -1,10 +1,8 @@
 import type { Command } from "commander";
 import { resolveConfig } from "../core/config.js";
-import { readCommandOptions } from "../core/env.js";
 import { type RunJsOptions, renderCommandResult, resolveScript } from "../runtime/scripts.js";
 import { executeRunScriptCommand, resolveSessionIdFromHint } from "../runtime/session.js";
 
-/** Registers the `sweetlink run-js` command. */
 export function registerRunJsCommand(program: Command): void {
   program
     .command("run-js <sessionId> [inline...]")
@@ -19,7 +17,7 @@ export function registerRunJsCommand(program: Command): void {
       15_000,
     )
     .action(async function (this: Command, sessionId: string, inline: string[] | undefined) {
-      const options = readCommandOptions<RunJsOptions>(this);
+      const options = this.optsWithGlobals<RunJsOptions>();
       const code = await resolveScript(options, inline);
       const config = resolveConfig(this);
       const resolvedSessionId = await resolveSessionIdFromHint(sessionId, config);

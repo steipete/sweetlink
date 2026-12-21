@@ -4,7 +4,6 @@ import { sweetLinkEnv } from "../env.js";
 import type { CliConfig, DevBootstrapConfig, ServerConfig } from "../types.js";
 import { formatAppLabel, normalizeAppLabel } from "../util/app-label.js";
 import { loadSweetLinkFileConfig } from "./config-file.js";
-import { readCommandOptions } from "./env.js";
 
 export interface RootProgramOptions {
   readonly appLabel: string;
@@ -31,9 +30,8 @@ const normalizeAdminKey = (value: unknown): string | null => {
   return null;
 };
 
-/** Reads the root program options, falling back to defaults when values are missing. */
 export const readRootProgramOptions = (command: Command): RootProgramOptions => {
-  const rawOptions = readCommandOptions<{
+  const rawOptions = command.optsWithGlobals<{
     appLabel?: unknown;
     appUrl?: unknown;
     url?: unknown;
@@ -41,7 +39,7 @@ export const readRootProgramOptions = (command: Command): RootProgramOptions => 
     adminKey?: unknown;
     port?: unknown;
     oauthScript?: unknown;
-  }>(command);
+  }>();
   const { config } = loadSweetLinkFileConfig();
   let optionUrl: string | undefined;
   if (

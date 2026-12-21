@@ -8,18 +8,18 @@ export interface SweetLinkCookieMapping {
   origins: string[];
 }
 
-export interface SweetLinkHealthChecksConfig {
+interface SweetLinkHealthChecksConfig {
   paths: string[];
 }
 
-export interface SweetLinkSmokeRoutesConfig {
+interface SweetLinkSmokeRoutesConfig {
   defaults?: string[];
   presets?: Record<string, string[]>;
 }
 
-export type SweetLinkRedirectsConfig = Record<string, string>;
+type SweetLinkRedirectsConfig = Record<string, string>;
 
-export interface SweetLinkServerConfig {
+interface SweetLinkServerConfig {
   env: string;
   start?: string[];
   check?: string[];
@@ -27,7 +27,7 @@ export interface SweetLinkServerConfig {
   timeoutMs?: number;
 }
 
-export interface SweetLinkDevBootstrapConfig {
+interface SweetLinkDevBootstrapConfig {
   endpoint?: string;
   loginPath?: string;
   redirectParam?: string;
