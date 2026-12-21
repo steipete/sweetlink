@@ -1,35 +1,25 @@
 import { Command } from "commander";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const noop = () => {
-  /* suppress console noise */
-};
-
-const readCommandOptionsMock = vi.fn();
 const resolveConfigMock = vi.fn();
 const resolveSessionIdMock = vi.fn();
 const buildClickScriptMock = vi.fn();
 const executeRunScriptMock = vi.fn();
 const fetchConsoleEventsMock = vi.fn();
-const resolvePromptOptionMock = vi.fn();
 const renderCommandResultMock = vi.fn();
 const analyzeConsoleWithCodexMock = vi.fn();
 const delayMock = vi.fn().mockResolvedValue(undefined);
-
-vi.mock("../../src/core/env", () => ({
-  readCommandOptions: readCommandOptionsMock,
-}));
 
 vi.mock("../../src/core/config", () => ({
   resolveConfig: resolveConfigMock,
 }));
 
-vi.mock("../../src/runtime/session", () => ({
+vi.mock(import("../../src/runtime/session"), async (importOriginal) => ({
+  ...(await importOriginal()),
   buildClickScript: buildClickScriptMock,
   executeRunScriptCommand: executeRunScriptMock,
   fetchConsoleEvents: fetchConsoleEventsMock,
   resolveSessionIdFromHint: resolveSessionIdMock,
-  resolvePromptOption: resolvePromptOptionMock,
 }));
 
 vi.mock("../../src/runtime/scripts", () => ({
@@ -56,27 +46,48 @@ const mockConfig = {
 };
 
 describe("registerClickCommand", () => {
-  it("executes the click workflow and reports console events", async () => {
-    const program = new Command();
-    registerClickCommand(program);
-
-    readCommandOptionsMock.mockReturnValue({ selector: "#login", timeout: 2000 });
+  beforeEach(() => {
+    vi.clearAllMocks();
     resolveConfigMock.mockReturnValue(mockConfig);
     resolveSessionIdMock.mockResolvedValue("session-1");
     buildClickScriptMock.mockReturnValue('console.log("click")');
-    executeRunScriptMock.mockResolvedValue({ ok: true } as const);
+    executeRunScriptMock.mockResolvedValue({ ok: true });
+    fetchConsoleEventsMock.mockResolvedValue([]);
+    analyzeConsoleWithCodexMock.mockResolvedValue(false);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function runClick(...args: string[]) {
+    const program = new Command().exitOverride();
+    registerClickCommand(program);
+    await program.parseAsync(["click", "hint", "--selector", "#login", ...args], { from: "user" });
+  }
+
+  it.each([
+    ["--no-scroll", false, true],
+    ["--no-bubbles", true, false],
+  ] as const)("honors %s independently", async (flag, scrollIntoView, bubbles) => {
+    await runClick(flag);
+    expect(buildClickScriptMock).toHaveBeenCalledWith({
+      selector: "#login",
+      scrollIntoView,
+      bubbles,
+    });
+  });
+
+  it("executes the click workflow and reports console events", async () => {
     fetchConsoleEventsMock
       .mockResolvedValueOnce([{ id: "a" }])
       .mockResolvedValueOnce([
         { id: "a" },
         { id: "b", level: "error", args: ["boom"], timestamp: 0 },
       ]);
-    resolvePromptOptionMock.mockReturnValue(undefined);
-    analyzeConsoleWithCodexMock.mockResolvedValue(false);
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
 
-    const logSpy = vi.spyOn(console, "log").mockImplementation(noop);
-
-    await program.parseAsync(["click", "hint", "--selector", "#login"], { from: "user" });
+    await runClick("--timeout", "2000");
 
     expect(resolveSessionIdMock).toHaveBeenCalledWith("hint", mockConfig);
     expect(buildClickScriptMock).toHaveBeenCalledWith({
@@ -86,40 +97,24 @@ describe("registerClickCommand", () => {
     });
     expect(executeRunScriptMock).toHaveBeenCalledWith(
       mockConfig,
-      expect.objectContaining({ sessionId: "session-1" }),
+      expect.objectContaining({ sessionId: "session-1", timeoutMs: 2000 }),
     );
     expect(renderCommandResultMock).toHaveBeenCalledWith({ ok: true });
     expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("Console after click"));
-
-    logSpy.mockRestore();
   });
 
   it("sends console output to Codex when a prompt is provided", async () => {
-    const program = new Command();
-    registerClickCommand(program);
-
-    readCommandOptionsMock.mockReturnValue({ selector: "#submit", prompt: "Explain errors" });
-    resolveConfigMock.mockReturnValue(mockConfig);
-    resolveSessionIdMock.mockResolvedValue("session-2");
-    buildClickScriptMock.mockReturnValue("document.body.click()");
-    executeRunScriptMock.mockResolvedValue({ ok: true } as const);
     fetchConsoleEventsMock
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ id: "evt", level: "info", args: ["ok"], timestamp: 0 }]);
-    resolvePromptOptionMock.mockReturnValue("Explain errors");
     analyzeConsoleWithCodexMock.mockResolvedValue(true);
 
-    const logSpy = vi.spyOn(console, "log").mockImplementation(noop);
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
 
-    await program.parseAsync(
-      ["click", "session-2", "--selector", "#submit", "--prompt", "Explain errors"],
-      {
-        from: "user",
-      },
-    );
+    await runClick("--prompt", "Explain errors");
 
     expect(analyzeConsoleWithCodexMock).toHaveBeenCalledWith(
-      "#submit",
+      "#login",
       "Explain errors",
       expect.any(Array),
       {
@@ -128,7 +123,5 @@ describe("registerClickCommand", () => {
       },
     );
     expect(logSpy).not.toHaveBeenCalledWith(expect.stringContaining("Console after click"));
-
-    logSpy.mockRestore();
   });
 });

@@ -1,33 +1,47 @@
+import { JSDOM } from "jsdom";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 let buildClickScript: (typeof import("../src/index"))["buildClickScript"];
 
 beforeAll(async () => {
   vi.stubEnv("SWEETLINK_CLI_TEST", "1");
-  vi.resetModules();
   ({ buildClickScript } = await import("../src/index"));
 });
 
 afterAll(() => {
   vi.unstubAllEnvs();
-  vi.resetModules();
 });
 
 describe("buildClickScript", () => {
-  it("includes scroll and bubbling by default", () => {
-    const script = buildClickScript({ selector: "#login", scrollIntoView: true, bubbles: true });
-    expect(script).toContain('document.querySelector("#login")');
-    expect(script).toContain("target.scrollIntoView");
-    expect(script).toContain("bubbles: true");
-  });
+  it.each([
+    [true, true],
+    [true, false],
+    [false, true],
+    [false, false],
+  ])(
+    "activates the target once with bubbles=%s and scrollIntoView=%s",
+    (bubbles, scrollIntoView) => {
+      const { window } = new JSDOM("", { runScripts: "outside-only" });
+      const { document } = window;
+      const parent = document.createElement("div");
+      const checkbox = document.createElement("input");
+      checkbox.id = "check";
+      checkbox.type = "checkbox";
+      parent.append(checkbox);
+      document.body.replaceChildren(parent);
+      const clicked = vi.fn();
+      const parentClicked = vi.fn();
+      checkbox.addEventListener("click", clicked);
+      parent.addEventListener("click", parentClicked);
+      checkbox.scrollIntoView = vi.fn();
 
-  it("omits scroll logic when disabled", () => {
-    const script = buildClickScript({ selector: "#login", scrollIntoView: false, bubbles: true });
-    expect(script).not.toContain("scrollIntoView");
-  });
+      const script = buildClickScript({ selector: "#check", scrollIntoView, bubbles });
+      expect(window.eval(script)).toBe("clicked");
 
-  it("supports non-bubbling events", () => {
-    const script = buildClickScript({ selector: "#login", scrollIntoView: true, bubbles: false });
-    expect(script).toContain("bubbles: false");
-  });
+      expect(clicked).toHaveBeenCalledTimes(1);
+      expect(parentClicked).toHaveBeenCalledTimes(bubbles ? 1 : 0);
+      expect(checkbox.checked).toBe(true);
+      expect(checkbox.scrollIntoView).toHaveBeenCalledTimes(scrollIntoView ? 1 : 0);
+    },
+  );
 });

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Dispatch one click per `sweetlink click` so checkboxes toggle once and `--no-bubbles` keeps the event from bubbling.
 - Launch the bundled daemon without a global `sweetlinkd` and restore the documented `pnpm sweetlink` and `pnpm sweetlink:daemon` commands in source checkouts. The private `sweetlink-daemon` command now runs the same build.
 - Honor `--port` and the global `--url` alias ahead of configured defaults, and keep admin keys out of CLI help.
 - Keep the active browser session connected when a replaced socket closes late, and resolve browser types without private workspace aliases.

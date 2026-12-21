@@ -33,9 +33,12 @@ Open http://localhost:4000 and click **Re-run handshake**. If the status check f
 
 ```sh
 pnpm sweetlink console SESSION --limit 20
+pnpm sweetlink click SESSION --selector "#flag-archive"
 pnpm sweetlink run-js SESSION --code "demo.updateKpi(87)"
 pnpm sweetlink screenshot SESSION --selector "#screenshot-card" --output card.jpg
 ```
+
+The click command toggles the Archive sync checkbox once. Use `--no-bubbles` to keep the click from bubbling to parent elements or `--no-scroll` to leave the scroll position alone.
 
 The [example guide](https://github.com/steipete/sweetlink/blob/main/examples/basic-web/README.md) covers the demo controls and production build. Keep the example local. Its handshake route is for development.
 
