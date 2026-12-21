@@ -96,13 +96,11 @@ function resolveDiscoveryRoot(scopeSelector?: string | null): ParentNode | null 
   if (main) {
     return main;
   }
-  const rawBody = (document as unknown as { body?: HTMLElement | null }).body;
-  return rawBody ?? document.documentElement;
+  return document.body ?? document.documentElement;
 }
 
 function collectCandidateShapes(root: ParentNode): CandidateShape[] {
-  const seen = new Set<HTMLElement>();
-  const shapes: CandidateShape[] = [];
+  const shapes = new Map<HTMLElement, CandidateShape>();
 
   const push = (
     element: HTMLElement,
@@ -110,17 +108,10 @@ function collectCandidateShapes(root: ParentNode): CandidateShape[] {
     baseScore: number,
     selector: string,
   ) => {
-    if (seen.has(element)) {
-      const existing = shapes.find((entry) => entry.element === element);
-      if (existing && baseScore > existing.baseScore) {
-        existing.baseScore = baseScore;
-        existing.hook = hook;
-        existing.selector = selector;
-      }
-      return;
+    const existing = shapes.get(element);
+    if (!existing || baseScore > existing.baseScore) {
+      shapes.set(element, { element, hook, baseScore, selector });
     }
-    seen.add(element);
-    shapes.push({ element, hook, baseScore, selector });
   };
 
   for (const element of root.querySelectorAll<HTMLElement>("[data-sweetlink-target]")) {
@@ -164,7 +155,7 @@ function collectCandidateShapes(root: ParentNode): CandidateShape[] {
     );
   }
 
-  return shapes;
+  return [...shapes.values()];
 }
 
 function deduplicateCandidates(candidates: CandidateShape[]): CandidateShape[] {
@@ -193,7 +184,7 @@ function escapeCss(value: string): string {
 
 function createStructuralSelector(element: HTMLElement): string {
   const segments: string[] = [];
-  const documentBody = (document as unknown as { body?: HTMLElement | null }).body ?? null;
+  const documentBody = document.body;
   const documentElement =
     document.documentElement instanceof HTMLElement ? document.documentElement : null;
 

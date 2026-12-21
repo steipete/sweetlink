@@ -1,6 +1,7 @@
 import { regex } from "arkregex";
 import { type CommandExecutor, createCommandExecutor } from "./commands/index.js";
-import { createHookRunner, createScreenshotHooks } from "./screenshot/index.js";
+import { createHookRunner } from "./screenshot/hooks.js";
+import { createScreenshotHooks } from "./screenshot/index.js";
 import { stripDataUrlPrefix } from "./screenshot/renderers/dom-to-image.js";
 import { commandSelectorSummary } from "./screenshot/targets.js";
 import { createSessionStorageAdapter } from "./storage/session-storage.js";
@@ -21,22 +22,15 @@ import {
   type SweetLinkSessionBootstrap,
   type SweetLinkStatusSnapshot,
 } from "./types.js";
-import { getConsoleMethod, setConsoleMethod } from "./utils/console.js";
+import { captureConsole, createConsoleEvent } from "./utils/console.js";
 import { getBrowserWindow } from "./utils/environment.js";
 import { describeUnknown, toError } from "./utils/errors.js";
-import { sanitizeResult } from "./utils/sanitize.js";
 import { normalizeExpiresAtMs } from "./utils/time.js";
 
 const UNAUTHORIZED_PATTERN = regex.as("401");
 
 const defaultLogger: SweetLinkLogger = {
-  info: (message, ...details) => {
-    if (details.length > 0) {
-      console.info(message, ...details);
-    } else {
-      console.info(message);
-    }
-  },
+  info: (message, ...details) => console.info(message, ...details),
   warn: (message, error) => {
     if (error) {
       console.warn(message, toError(error));
@@ -52,17 +46,6 @@ const defaultLogger: SweetLinkLogger = {
 type MutableActiveSweetLinkSession = {
   -readonly [Key in keyof ActiveSweetLinkSession]: ActiveSweetLinkSession[Key];
 };
-
-interface NormalizedOptions {
-  readonly storage: SweetLinkStorageAdapter;
-  readonly status: SweetLinkStatusAdapter;
-  readonly logger: SweetLinkLogger;
-  readonly screenshot: SweetLinkScreenshotHooks;
-  readonly windowRef: Window | null;
-  readonly autoReconnectHandshake?: () => Promise<SweetLinkHandshakeResponse>;
-  readonly maxReconnectAttempts: number;
-  readonly reconnectBaseDelayMs: number;
-}
 
 class SweetLinkBrowserClient implements SweetLinkClient {
   private currentSession: MutableActiveSweetLinkSession | null = null;
@@ -82,15 +65,15 @@ class SweetLinkBrowserClient implements SweetLinkClient {
   private readonly reconnectBaseDelayMs: number;
   private readonly commandExecutor: CommandExecutor;
 
-  constructor(options: NormalizedOptions) {
-    this.storage = options.storage;
-    this.status = options.status;
-    this.logger = options.logger;
-    this.screenshot = options.screenshot;
-    this.windowRef = options.windowRef;
+  constructor(options: SweetLinkClientOptions) {
+    this.windowRef = options.windowRef ?? getBrowserWindow();
+    this.storage = options.storage ?? createSessionStorageAdapter({ windowRef: this.windowRef });
+    this.status = options.status ?? {};
+    this.logger = options.logger ?? defaultLogger;
+    this.screenshot = options.screenshot ?? createScreenshotHooks();
     this.autoReconnectHandshake = options.autoReconnectHandshake;
-    this.maxReconnectAttempts = options.maxReconnectAttempts;
-    this.reconnectBaseDelayMs = options.reconnectBaseDelayMs;
+    this.maxReconnectAttempts = options.maxReconnectAttempts ?? 5;
+    this.reconnectBaseDelayMs = options.reconnectBaseDelayMs ?? 1500;
     this.commandExecutor = createCommandExecutor({ screenshotHooks: this.screenshot });
     this.status.onStatusSnapshot?.(DEFAULT_STATUS_SNAPSHOT);
   }
@@ -381,34 +364,15 @@ class SweetLinkBrowserClient implements SweetLinkClient {
       return;
     }
     this.consolePatched = true;
-    const consoleWithLevels = console;
-    for (const consoleLevel of ["log", "info", "warn", "error"] as const) {
-      const originalLevelFunction = getConsoleMethod(consoleWithLevels, consoleLevel);
-      if (typeof originalLevelFunction !== "function") {
-        continue;
+    captureConsole(["log", "info", "warn", "error"], (level, args) => {
+      if (!this.currentSession) return;
+      const { consoleBuffer } = this.currentSession;
+      consoleBuffer.push(createConsoleEvent(level, args));
+      if (consoleBuffer.length > 200) {
+        consoleBuffer.splice(0, consoleBuffer.length - 200);
       }
-      const patchedLevel: Console[typeof consoleLevel] = ((...consoleArguments: unknown[]) => {
-        if (this.currentSession) {
-          this.currentSession.consoleBuffer.push({
-            id: `${consoleLevel}-${Date.now().toString()}-${Math.random().toString(16).slice(2)}`,
-            timestamp: Date.now(),
-            level: consoleLevel,
-            args: consoleArguments.map((item) => sanitizeResult(item)),
-          });
-          if (this.currentSession.consoleBuffer.length > 200) {
-            this.currentSession.consoleBuffer.splice(
-              0,
-              this.currentSession.consoleBuffer.length - 200,
-            );
-          }
-          this.flushConsoleBuffer();
-        }
-        const typedArguments = consoleArguments as Parameters<Console[typeof consoleLevel]>;
-        originalLevelFunction.apply(console, typedArguments);
-      }) as Console[typeof consoleLevel];
-
-      setConsoleMethod(consoleWithLevels, consoleLevel, patchedLevel);
-    }
+      this.flushConsoleBuffer();
+    });
   }
 
   private flushConsoleBuffer() {
@@ -532,13 +496,12 @@ class SweetLinkBrowserClient implements SweetLinkClient {
     status: "idle" | "connecting" | "connected" | "error",
     detail: { reason?: unknown; codename?: string | null } = {},
   ) {
-    const normalizedStatus = status === "idle" ? "idle" : status;
     const reason =
-      normalizedStatus === "error" && detail.reason != null
+      status === "error" && detail.reason != null
         ? describeUnknown(detail.reason).trim() || null
         : null;
     let codename: string | null = null;
-    if (normalizedStatus === "connected") {
+    if (status === "connected") {
       if (typeof detail.codename === "string") {
         const trimmed = detail.codename.trim();
         codename = trimmed.length > 0 ? trimmed : null;
@@ -548,7 +511,7 @@ class SweetLinkBrowserClient implements SweetLinkClient {
         codename = trimmed.length > 0 ? trimmed : null;
       }
     }
-    const snapshot: SweetLinkStatusSnapshot = { status: normalizedStatus, reason, codename };
+    const snapshot: SweetLinkStatusSnapshot = { status, reason, codename };
     this.status.onStatusSnapshot?.(snapshot);
     if (this.windowRef) {
       const clientWindow = this.windowRef as Window & {
@@ -568,31 +531,14 @@ class SweetLinkBrowserClient implements SweetLinkClient {
     } else if (this.windowRef) {
       this.windowRef.dispatchEvent(new CustomEvent("sweetlink:status", { detail: snapshot }));
     }
-    if (normalizedStatus === "connected" && codename) {
+    if (status === "connected" && codename) {
       this.storage.updateCodename?.(codename);
     }
   }
 }
 
 export function createSweetLinkClient(options: SweetLinkClientOptions = {}): SweetLinkClient {
-  const windowRef = options.windowRef ?? getBrowserWindow();
-  const storage = options.storage ?? createSessionStorageAdapter({ windowRef });
-  const screenshot = options.screenshot ?? createScreenshotHooks();
-  const logger = options.logger ?? defaultLogger;
-  const status = options.status ?? {};
-
-  const normalized: NormalizedOptions = {
-    storage,
-    status,
-    logger,
-    screenshot,
-    windowRef,
-    autoReconnectHandshake: options.autoReconnectHandshake,
-    maxReconnectAttempts: options.maxReconnectAttempts ?? 5,
-    reconnectBaseDelayMs: options.reconnectBaseDelayMs ?? 1500,
-  };
-
-  return new SweetLinkBrowserClient(normalized);
+  return new SweetLinkBrowserClient(options);
 }
 
 export const sweetLinkBrowserTestHelpers = {

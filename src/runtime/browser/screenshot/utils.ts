@@ -1,5 +1,5 @@
 import { regex } from "arkregex";
-import { compact } from "es-toolkit";
+import { clamp } from "../utils/number.js";
 import { loadDomToImageFromScript } from "../dom-to-image-loader.js";
 import { toError } from "../utils/errors.js";
 
@@ -12,7 +12,6 @@ let html2canvasColorPatchState: PatchState = "unpatched";
 const patchedCssWindows = new WeakSet<Window>();
 const browserWindow = (globalThis as { window?: Window | null }).window ?? null;
 
-const SAFE_CSS_PROPERTY_PATTERN = regex.as("^[a-z-]+$", "i");
 const OKLCH_PATTERN = regex.as("okl(?:ab|ch)", "i");
 const WHITESPACE_SPLIT_PATTERN = regex.as(String.raw`\s+`);
 const TRAILING_ZERO_PATTERN = regex.as(String.raw`\.0+$`);
@@ -32,33 +31,24 @@ export const recordScreenshotError = (kind: string, error: unknown): void => {
   clientWindow.__sweetlinkScreenshotErrors[kind] = toError(error).message;
 };
 
-type KnownCssProperty =
-  | "color"
-  | "background-color"
-  | "background"
-  | "background-image"
-  | "border-top-color"
-  | "border-right-color"
-  | "border-bottom-color"
-  | "border-left-color"
-  | "outline-color"
-  | "text-decoration-color"
-  | "box-shadow"
-  | "text-shadow"
-  | "column-rule-color"
-  | "caret-color"
-  | "fill"
-  | "stroke";
-
-type CssPropertyName = KnownCssProperty | `--${string}`;
-
-const isSafeCssProperty = (property: CssPropertyName): boolean => {
-  const normalizedProperty: string = typeof property === "string" ? property : String(property);
-  return (
-    SAFE_CSS_PROPERTY_PATTERN.test(normalizedProperty) ||
-    String.prototype.startsWith.call(normalizedProperty, "--")
-  );
-};
+const COLOR_PROPERTIES = [
+  "color",
+  "background-color",
+  "background",
+  "background-image",
+  "border-top-color",
+  "border-right-color",
+  "border-bottom-color",
+  "border-left-color",
+  "outline-color",
+  "text-decoration-color",
+  "box-shadow",
+  "text-shadow",
+  "column-rule-color",
+  "caret-color",
+  "fill",
+  "stroke",
+];
 
 export function loadDomToImage(): Promise<DomToImageModule> {
   if (domToImagePromise) {
@@ -169,7 +159,7 @@ export function normalizeOklchColors(
   }
   ensureCssGetPropertyValuePatched(contextWindow);
 
-  const rawBody = (contextDocument as unknown as { body?: HTMLElement | null }).body;
+  const rawBody = contextDocument.body;
   const fallbackDocumentElement = contextDocument.documentElement;
   const fallbackBody =
     fallbackDocumentElement instanceof HTMLElement ? fallbackDocumentElement : null;
@@ -177,25 +167,6 @@ export function normalizeOklchColors(
   if (body === null) {
     return noop;
   }
-
-  const properties: KnownCssProperty[] = [
-    "color",
-    "background-color",
-    "background",
-    "background-image",
-    "border-top-color",
-    "border-right-color",
-    "border-bottom-color",
-    "border-left-color",
-    "outline-color",
-    "text-decoration-color",
-    "box-shadow",
-    "text-shadow",
-    "column-rule-color",
-    "caret-color",
-    "fill",
-    "stroke",
-  ];
 
   const documentElement = contextDocument.documentElement;
   const elements: HTMLElement[] =
@@ -214,14 +185,14 @@ export function normalizeOklchColors(
 
   for (const element of elements) {
     const computed = contextWindow.getComputedStyle(element);
-    const customProperties: CssPropertyName[] = [];
+    const customProperties: string[] = [];
     for (let index = 0; index < computed.length; index += 1) {
       const name = computed.item(index);
       if (name.startsWith("--")) {
-        customProperties.push(name as CssPropertyName);
+        customProperties.push(name);
       }
     }
-    for (const property of properties) {
+    for (const property of COLOR_PROPERTIES) {
       let currentValue = computed.getPropertyValue(property);
       if (!currentValue) {
         continue;
@@ -252,10 +223,7 @@ export function normalizeOklchColors(
       const inlineValue = element.style.getPropertyValue(property);
       const inlinePriority = element.style.getPropertyPriority(property);
 
-      if (
-        inlineValue === resolved &&
-        inlinePriority === element.style.getPropertyPriority(property)
-      ) {
+      if (inlineValue === resolved) {
         continue;
       }
 
@@ -270,9 +238,6 @@ export function normalizeOklchColors(
     }
 
     for (const customName of customProperties) {
-      if (!isSafeCssProperty(customName)) {
-        continue;
-      }
       const value = computed.getPropertyValue(customName);
       if (!value) {
         continue;
@@ -345,7 +310,7 @@ function replaceOkColorFunctions(input: string): string | null {
     }
 
     const inside = input.slice(openIndex + 1, end - 1);
-    const replacement = token === "oklch" ? convertOklchToRgb(inside) : convertOklabToRgb(inside);
+    const replacement = convertOkColorToRgb(token, inside);
     if (replacement) {
       result += replacement;
       changed = true;
@@ -369,121 +334,31 @@ function replaceOkColorFunctions(input: string): string | null {
   return output;
 }
 
-function convertOklchToRgb(payload: string): string | null {
-  const [colorPartRaw, alphaPartRaw] = payload.split("/");
-  const colorPart = colorPartRaw?.trim() ?? "";
-  if (!colorPart) {
-    return null;
-  }
+function convertOkColorToRgb(space: "oklch" | "oklab", payload: string): string | null {
+  const [components, alphaToken] = payload.split("/");
+  const [lightnessToken, firstToken, secondToken] = (components ?? "")
+    .trim()
+    .split(WHITESPACE_SPLIT_PATTERN);
+  if (!lightnessToken || !firstToken || !secondToken) return null;
 
-  const components = compact(
-    colorPart.split(WHITESPACE_SPLIT_PATTERN).map((token) => token.trim()),
-  );
-  if (components.length < 3) {
-    return null;
-  }
+  const lightness = parseComponent(lightnessToken);
+  const first = parseComponent(firstToken);
+  const second = space === "oklch" ? parseHueComponent(secondToken) : parseComponent(secondToken);
+  const alphaValue = alphaToken ? parseComponent(alphaToken.trim()) : 1;
+  if (lightness === null || first === null || second === null || alphaValue === null) return null;
 
-  const [lightnessToken = "", chromaToken = "", hueToken = ""] = components;
-
-  const lightness = parseOklchComponent(lightnessToken, { isPercentage: true });
-  const chroma = parseOklchComponent(chromaToken, { clampZero: true });
-  const hue = parseHueComponent(hueToken);
-  if (lightness === null || chroma === null || hue === null) {
-    return null;
-  }
-
-  const alpha = alphaPartRaw ? parseAlphaComponent(alphaPartRaw) : 1;
-  if (alpha === null) {
-    return null;
-  }
-
-  const { r, g, b } = oklchToSrgb(lightness, chroma, hue);
-  if (alpha >= 0.999) {
-    return `rgb(${String(r)}, ${String(g)}, ${String(b)})`;
-  }
-  return `rgba(${String(r)}, ${String(g)}, ${String(b)}, ${alpha.toFixed(3).replace(TRAILING_ZERO_PATTERN, "")})`;
+  const l = clamp(lightness, 0, 1);
+  const alpha = clamp(alphaValue, 0, 1);
+  const { r, g, b } =
+    space === "oklch" ? oklchToSrgb(l, Math.max(0, first), second) : oklabToSrgb(l, first, second);
+  if (alpha >= 0.999) return `rgb(${r}, ${g}, ${b})`;
+  return `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3).replace(TRAILING_ZERO_PATTERN, "")})`;
 }
 
-function convertOklabToRgb(payload: string): string | null {
-  const [colorPartRaw, alphaPartRaw] = payload.split("/");
-  const colorPart = colorPartRaw?.trim() ?? "";
-  if (!colorPart) {
-    return null;
-  }
-
-  const components = compact(
-    colorPart.split(WHITESPACE_SPLIT_PATTERN).map((token) => token.trim()),
-  );
-  if (components.length < 3) {
-    return null;
-  }
-
-  const [lightnessToken = "", aToken = "", bToken = ""] = components;
-
-  const lightness = parseOklchComponent(lightnessToken, { isPercentage: true });
-  const aComponent = parseOklabComponent(aToken);
-  const bComponent = parseOklabComponent(bToken);
-  if (lightness === null || aComponent === null || bComponent === null) {
-    return null;
-  }
-
-  const alpha = alphaPartRaw ? parseAlphaComponent(alphaPartRaw) : 1;
-  if (alpha === null) {
-    return null;
-  }
-
-  const { r, g, b } = oklabToSrgb(lightness, aComponent, bComponent);
-  if (alpha >= 0.999) {
-    return `rgb(${String(r)}, ${String(g)}, ${String(b)})`;
-  }
-  return `rgba(${String(r)}, ${String(g)}, ${String(b)}, ${alpha.toFixed(3).replace(TRAILING_ZERO_PATTERN, "")})`;
-}
-
-function parseOklchComponent(
-  value: string,
-  options: { isPercentage?: boolean; clampZero?: boolean },
-): number | null {
-  const trimmed = value.toLowerCase();
-  let numeric: number;
-  if (trimmed.endsWith("%")) {
-    const parsed = Number.parseFloat(trimmed.slice(0, -1));
-    if (Number.isNaN(parsed)) {
-      return null;
-    }
-    numeric = parsed / 100;
-  } else {
-    const parsed = Number.parseFloat(trimmed);
-    if (Number.isNaN(parsed)) {
-      return null;
-    }
-    numeric = parsed;
-  }
-  if (options.isPercentage) {
-    return clamp(numeric, 0, 1);
-  }
-  if (options.clampZero) {
-    return Math.max(0, numeric);
-  }
-  return numeric;
-}
-
-function parseOklabComponent(value: string): number | null {
-  const trimmed = value.trim().toLowerCase();
-  if (!trimmed) {
-    return null;
-  }
-  if (trimmed.endsWith("%")) {
-    const parsed = Number.parseFloat(trimmed.slice(0, -1));
-    if (Number.isNaN(parsed)) {
-      return null;
-    }
-    return parsed / 100;
-  }
-  const parsed = Number.parseFloat(trimmed);
-  if (Number.isNaN(parsed)) {
-    return null;
-  }
-  return parsed;
+function parseComponent(value: string): number | null {
+  const percentage = value.endsWith("%");
+  const parsed = parseFloatOrNull(percentage ? value.slice(0, -1) : value);
+  return parsed === null || !percentage ? parsed : parsed / 100;
 }
 
 function parseFloatOrNull(input: string): number | null {
@@ -495,7 +370,7 @@ function parseHueComponent(value: string): number | null {
   const trimmed = value.trim().toLowerCase();
   if (trimmed.endsWith("deg")) {
     const parsed = parseFloatOrNull(trimmed.slice(0, -3));
-    return parsed === null ? null : parsed;
+    return parsed;
   }
   if (trimmed.endsWith("grad")) {
     const parsed = parseFloatOrNull(trimmed.slice(0, -4));
@@ -510,23 +385,7 @@ function parseHueComponent(value: string): number | null {
     return parsed === null ? null : parsed * 360;
   }
   const parsed = parseFloatOrNull(trimmed);
-  return parsed === null ? null : parsed;
-}
-
-function parseAlphaComponent(value: string): number | null {
-  const trimmed = value.trim();
-  if (trimmed.endsWith("%")) {
-    const parsed = Number.parseFloat(trimmed.slice(0, -1));
-    if (Number.isNaN(parsed)) {
-      return null;
-    }
-    return clamp(parsed / 100, 0, 1);
-  }
-  const parsed = Number.parseFloat(trimmed);
-  if (Number.isNaN(parsed)) {
-    return null;
-  }
-  return clamp(parsed, 0, 1);
+  return parsed;
 }
 
 function srgbChannelFromLinear(value: number): number {
@@ -546,23 +405,7 @@ function oklchToSrgb(
   const a = chroma * Math.cos(hRadians);
   const b = chroma * Math.sin(hRadians);
 
-  const l_ = lightness + 0.396_337_777_4 * a + 0.215_803_757_3 * b;
-  const m_ = lightness - 0.105_561_345_8 * a - 0.063_854_172_8 * b;
-  const s_ = lightness - 0.089_484_177_5 * a - 1.291_485_548 * b;
-
-  const l3 = l_ ** 3;
-  const m3 = m_ ** 3;
-  const s3 = s_ ** 3;
-
-  const rLinear = 4.076_741_662_1 * l3 - 3.307_711_591_3 * m3 + 0.230_969_929_2 * s3;
-  const gLinear = -1.268_438_004_6 * l3 + 2.609_757_401_1 * m3 - 0.341_319_396_5 * s3;
-  const bLinear = -0.004_196_086_3 * l3 - 0.703_418_614_7 * m3 + 1.707_614_701 * s3;
-
-  return {
-    r: srgbChannelFromLinear(rLinear),
-    g: srgbChannelFromLinear(gLinear),
-    b: srgbChannelFromLinear(bLinear),
-  };
+  return oklabToSrgb(lightness, a, b);
 }
 
 function oklabToSrgb(lightness: number, a: number, b: number): { r: number; g: number; b: number } {
@@ -583,8 +426,4 @@ function oklabToSrgb(lightness: number, a: number, b: number): { r: number; g: n
     g: srgbChannelFromLinear(gLinear),
     b: srgbChannelFromLinear(bLinear),
   };
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max);
 }

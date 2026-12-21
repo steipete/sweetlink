@@ -1,25 +1,18 @@
 import { regex } from "arkregex";
 import { createCommandExecutor } from "./commands/index.js";
-import { createHookRunner, createScreenshotHooks } from "./screenshot/index.js";
+import { createHookRunner } from "./screenshot/hooks.js";
+import { createScreenshotHooks } from "./screenshot/index.js";
 import { stripDataUrlPrefix } from "./screenshot/renderers/dom-to-image.js";
 import { commandSelectorSummary } from "./screenshot/targets.js";
 import { createSessionStorageAdapter } from "./storage/session-storage.js";
 import { DEFAULT_STATUS_SNAPSHOT, } from "./types.js";
-import { getConsoleMethod, setConsoleMethod } from "./utils/console.js";
+import { captureConsole, createConsoleEvent } from "./utils/console.js";
 import { getBrowserWindow } from "./utils/environment.js";
 import { describeUnknown, toError } from "./utils/errors.js";
-import { sanitizeResult } from "./utils/sanitize.js";
 import { normalizeExpiresAtMs } from "./utils/time.js";
 const UNAUTHORIZED_PATTERN = regex.as("401");
 const defaultLogger = {
-    info: (message, ...details) => {
-        if (details.length > 0) {
-            console.info(message, ...details);
-        }
-        else {
-            console.info(message);
-        }
-    },
+    info: (message, ...details) => console.info(message, ...details),
     warn: (message, error) => {
         if (error) {
             console.warn(message, toError(error));
@@ -49,14 +42,14 @@ class SweetLinkBrowserClient {
     reconnectBaseDelayMs;
     commandExecutor;
     constructor(options) {
-        this.storage = options.storage;
-        this.status = options.status;
-        this.logger = options.logger;
-        this.screenshot = options.screenshot;
-        this.windowRef = options.windowRef;
+        this.windowRef = options.windowRef ?? getBrowserWindow();
+        this.storage = options.storage ?? createSessionStorageAdapter({ windowRef: this.windowRef });
+        this.status = options.status ?? {};
+        this.logger = options.logger ?? defaultLogger;
+        this.screenshot = options.screenshot ?? createScreenshotHooks();
         this.autoReconnectHandshake = options.autoReconnectHandshake;
-        this.maxReconnectAttempts = options.maxReconnectAttempts;
-        this.reconnectBaseDelayMs = options.reconnectBaseDelayMs;
+        this.maxReconnectAttempts = options.maxReconnectAttempts ?? 5;
+        this.reconnectBaseDelayMs = options.reconnectBaseDelayMs ?? 1500;
         this.commandExecutor = createCommandExecutor({ screenshotHooks: this.screenshot });
         this.status.onStatusSnapshot?.(DEFAULT_STATUS_SNAPSHOT);
     }
@@ -312,30 +305,16 @@ class SweetLinkBrowserClient {
             return;
         }
         this.consolePatched = true;
-        const consoleWithLevels = console;
-        for (const consoleLevel of ["log", "info", "warn", "error"]) {
-            const originalLevelFunction = getConsoleMethod(consoleWithLevels, consoleLevel);
-            if (typeof originalLevelFunction !== "function") {
-                continue;
+        captureConsole(["log", "info", "warn", "error"], (level, args) => {
+            if (!this.currentSession)
+                return;
+            const { consoleBuffer } = this.currentSession;
+            consoleBuffer.push(createConsoleEvent(level, args));
+            if (consoleBuffer.length > 200) {
+                consoleBuffer.splice(0, consoleBuffer.length - 200);
             }
-            const patchedLevel = ((...consoleArguments) => {
-                if (this.currentSession) {
-                    this.currentSession.consoleBuffer.push({
-                        id: `${consoleLevel}-${Date.now().toString()}-${Math.random().toString(16).slice(2)}`,
-                        timestamp: Date.now(),
-                        level: consoleLevel,
-                        args: consoleArguments.map((item) => sanitizeResult(item)),
-                    });
-                    if (this.currentSession.consoleBuffer.length > 200) {
-                        this.currentSession.consoleBuffer.splice(0, this.currentSession.consoleBuffer.length - 200);
-                    }
-                    this.flushConsoleBuffer();
-                }
-                const typedArguments = consoleArguments;
-                originalLevelFunction.apply(console, typedArguments);
-            });
-            setConsoleMethod(consoleWithLevels, consoleLevel, patchedLevel);
-        }
+            this.flushConsoleBuffer();
+        });
     }
     flushConsoleBuffer() {
         if (!this.currentSession?.socket || this.currentSession.socket.readyState !== WebSocket.OPEN) {
@@ -450,12 +429,11 @@ class SweetLinkBrowserClient {
         }
     }
     announceStatus(status, detail = {}) {
-        const normalizedStatus = status === "idle" ? "idle" : status;
-        const reason = normalizedStatus === "error" && detail.reason != null
+        const reason = status === "error" && detail.reason != null
             ? describeUnknown(detail.reason).trim() || null
             : null;
         let codename = null;
-        if (normalizedStatus === "connected") {
+        if (status === "connected") {
             if (typeof detail.codename === "string") {
                 const trimmed = detail.codename.trim();
                 codename = trimmed.length > 0 ? trimmed : null;
@@ -465,7 +443,7 @@ class SweetLinkBrowserClient {
                 codename = trimmed.length > 0 ? trimmed : null;
             }
         }
-        const snapshot = { status: normalizedStatus, reason, codename };
+        const snapshot = { status, reason, codename };
         this.status.onStatusSnapshot?.(snapshot);
         if (this.windowRef) {
             const clientWindow = this.windowRef;
@@ -484,28 +462,13 @@ class SweetLinkBrowserClient {
         else if (this.windowRef) {
             this.windowRef.dispatchEvent(new CustomEvent("sweetlink:status", { detail: snapshot }));
         }
-        if (normalizedStatus === "connected" && codename) {
+        if (status === "connected" && codename) {
             this.storage.updateCodename?.(codename);
         }
     }
 }
 export function createSweetLinkClient(options = {}) {
-    const windowRef = options.windowRef ?? getBrowserWindow();
-    const storage = options.storage ?? createSessionStorageAdapter({ windowRef });
-    const screenshot = options.screenshot ?? createScreenshotHooks();
-    const logger = options.logger ?? defaultLogger;
-    const status = options.status ?? {};
-    const normalized = {
-        storage,
-        status,
-        logger,
-        screenshot,
-        windowRef,
-        autoReconnectHandshake: options.autoReconnectHandshake,
-        maxReconnectAttempts: options.maxReconnectAttempts ?? 5,
-        reconnectBaseDelayMs: options.reconnectBaseDelayMs ?? 1500,
-    };
-    return new SweetLinkBrowserClient(normalized);
+    return new SweetLinkBrowserClient(options);
 }
 export const sweetLinkBrowserTestHelpers = {
     createHookRunner,

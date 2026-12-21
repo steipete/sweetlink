@@ -3,8 +3,8 @@ import { z } from "zod";
 import { loadDefaultExportFromUrl } from "../module-loader.js";
 import type { ScreenshotTargetInfo } from "../types.js";
 import { getBrowserWindow } from "../utils/environment.js";
-import { clamp } from "../utils/number.js";
-import { isRecord, toTrimmedNonEmptyString } from "../utils/object.js";
+import { delay } from "../../../util/time.js";
+import { toTrimmedNonEmptyString } from "../utils/object.js";
 
 type HookRunner = (
   clientWindow: Window,
@@ -52,7 +52,7 @@ const scriptHookSchema = z
   })
   .passthrough();
 
-export const screenshotHookSchema = z.discriminatedUnion("type", [
+const screenshotHookSchema = z.discriminatedUnion("type", [
   scrollIntoViewHookSchema,
   waitForSelectorHookSchema,
   waitForIdleHookSchema,
@@ -60,7 +60,7 @@ export const screenshotHookSchema = z.discriminatedUnion("type", [
   scriptHookSchema,
 ]);
 
-export type ScreenshotHook = z.infer<typeof screenshotHookSchema>;
+type ScreenshotHook = z.infer<typeof screenshotHookSchema>;
 
 export const createHookRunner = (source: string): HookRunner => {
   const blob = new Blob(
@@ -90,13 +90,6 @@ export const createHookRunner = (source: string): HookRunner => {
     const runner = await loadRunner();
     await runner(clientWindow, document_, target);
   };
-};
-
-const isPromiseLike = (value: unknown): value is PromiseLike<unknown> => {
-  if (!isRecord<{ then?: unknown }>(value)) {
-    return false;
-  }
-  return typeof value.then === "function";
 };
 
 export async function applyScreenshotPreHooks(
@@ -141,19 +134,12 @@ export async function applyScreenshotPreHooks(
         await runHookScript(hook.code, initialTarget.target);
         return;
       }
-      default: {
-        /* ignore unsupported hook */
-        return;
-      }
     }
   };
 
-  let hookChain = Promise.resolve();
   for (const hook of hooks) {
-    hookChain = hookChain.then(() => runHook(hook));
+    await runHook(hook);
   }
-
-  await hookChain;
 }
 
 function parseScreenshotHooks(candidate: unknown): ScreenshotHook[] {
@@ -261,17 +247,11 @@ function waitForAnimationFrame(): Promise<void> {
   });
 }
 
-export const delay = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, clamp(ms, 0, Number.POSITIVE_INFINITY)));
-
 async function runHookScript(code: string, target: HTMLElement): Promise<void> {
   const normalizedCode = toTrimmedNonEmptyString(code);
   if (!normalizedCode) {
     return;
   }
   const runner = createHookRunner(normalizedCode);
-  const result = runner(getBrowserWindow() ?? window, document, target);
-  if (isPromiseLike(result)) {
-    await result;
-  }
+  await runner(getBrowserWindow() ?? window, document, target);
 }

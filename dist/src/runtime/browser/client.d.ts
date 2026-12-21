@@ -1,4 +1,4 @@
-import { createHookRunner } from "./screenshot/index.js";
+import { createHookRunner } from "./screenshot/hooks.js";
 import { stripDataUrlPrefix } from "./screenshot/renderers/dom-to-image.js";
 import { commandSelectorSummary } from "./screenshot/targets.js";
 import { type SweetLinkClient, type SweetLinkClientOptions } from "./types.js";

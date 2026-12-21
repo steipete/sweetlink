@@ -129,13 +129,6 @@ export function createSessionStorageAdapter(
     save: (session: SweetLinkStoredSession) => saveStoredSession(session, windowRef),
     clear: () => clearStoredSession(windowRef),
     updateCodename: (codename: string | null) => updateStoredSessionCodename(codename, windowRef),
-    isFresh: (session: SweetLinkStoredSession, now?: number) => isStoredSessionFresh(session, now),
+    isFresh: isStoredSessionFresh,
   };
 }
-
-export const sessionStorageHelpers = {
-  loadStoredSession,
-  saveStoredSession,
-  clearStoredSession,
-  updateStoredSessionCodename,
-};

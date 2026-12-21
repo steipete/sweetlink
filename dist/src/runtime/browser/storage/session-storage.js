@@ -109,13 +109,7 @@ export function createSessionStorageAdapter(options = {}) {
         save: (session) => saveStoredSession(session, windowRef),
         clear: () => clearStoredSession(windowRef),
         updateCodename: (codename) => updateStoredSessionCodename(codename, windowRef),
-        isFresh: (session, now) => isStoredSessionFresh(session, now),
+        isFresh: isStoredSessionFresh,
     };
 }
-export const sessionStorageHelpers = {
-    loadStoredSession,
-    saveStoredSession,
-    clearStoredSession,
-    updateStoredSessionCodename,
-};
 //# sourceMappingURL=session-storage.js.map

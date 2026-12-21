@@ -1,6 +1,6 @@
 import { loadDefaultExportFromUrl } from "../module-loader.js";
 import { discoverSelectorCandidates } from "../selector-discovery.js";
-import { CONSOLE_LEVELS, getConsoleMethod, setConsoleMethod } from "../utils/console.js";
+import { captureConsole, createConsoleEvent } from "../utils/console.js";
 import { getBrowserWindow } from "../utils/environment.js";
 import { toError } from "../utils/errors.js";
 import { sanitizeResult } from "../utils/sanitize.js";
@@ -51,7 +51,11 @@ function executeCommand(command, context) {
 }
 async function runScriptCommand(command, started) {
     const events = [];
-    const restore = command.captureConsole ? interceptConsole(events) : null;
+    const restore = command.captureConsole
+        ? captureConsole(["log", "info", "warn", "error", "debug"], (level, args) => {
+            events.push(createConsoleEvent(level, args));
+        })
+        : undefined;
     try {
         const moduleSource = `
       'use strict';
@@ -97,9 +101,7 @@ async function runScriptCommand(command, started) {
         return response;
     }
     finally {
-        if (restore) {
-            restore();
-        }
+        restore?.();
     }
 }
 function runGetDomCommand(command, started) {
@@ -158,7 +160,6 @@ function runSelectorDiscoveryCommand(command, started) {
     });
 }
 async function runScreenshotCommand(command, started, context) {
-    const durationStart = started;
     let targetInfo = context.screenshotHooks.resolveTarget(command);
     try {
         await context.screenshotHooks.applyPreHooks(command, targetInfo);
@@ -166,7 +167,7 @@ async function runScreenshotCommand(command, started, context) {
             targetInfo = context.screenshotHooks.resolveTarget(command);
         }
         const data = await context.screenshotHooks.captureScreenshot(command, targetInfo);
-        const durationMs = performance.now() - durationStart;
+        const durationMs = performance.now() - started;
         return {
             ok: true,
             commandId: command.id,
@@ -176,7 +177,7 @@ async function runScreenshotCommand(command, started, context) {
     }
     catch (error) {
         const error_ = toError(error);
-        const durationMs = performance.now() - durationStart;
+        const durationMs = performance.now() - started;
         return {
             ok: false,
             commandId: command.id,
@@ -185,35 +186,5 @@ async function runScreenshotCommand(command, started, context) {
             stack: error_.stack,
         };
     }
-}
-function interceptConsole(buffer) {
-    const original = new Map();
-    const consoleWithLevels = console;
-    for (const level of CONSOLE_LEVELS) {
-        const originalFunction = getConsoleMethod(consoleWithLevels, level);
-        if (typeof originalFunction !== "function") {
-            continue;
-        }
-        original.set(level, originalFunction);
-        const replacement = ((...arguments_) => {
-            buffer.push({
-                id: `${level}-${Date.now().toString()}-${Math.random().toString(16).slice(2)}`,
-                timestamp: Date.now(),
-                level,
-                args: arguments_.map((argument) => sanitizeResult(argument)),
-            });
-            const typedArguments = arguments_;
-            originalFunction.apply(console, typedArguments);
-        });
-        setConsoleMethod(consoleWithLevels, level, replacement);
-    }
-    return () => {
-        for (const level of CONSOLE_LEVELS) {
-            const stored = original.get(level);
-            if (stored) {
-                setConsoleMethod(consoleWithLevels, level, stored);
-            }
-        }
-    };
 }
 //# sourceMappingURL=index.js.map

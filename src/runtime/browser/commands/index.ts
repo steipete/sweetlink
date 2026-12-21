@@ -4,19 +4,16 @@ import type {
   SweetLinkCommandResultError,
   SweetLinkCommandResultSuccess,
   SweetLinkConsoleEvent,
-  SweetLinkConsoleLevel,
   SweetLinkScreenshotCommand,
   SweetLinkSelectorDiscoveryCommand,
 } from "../../../../shared/src/index.js";
 import { loadDefaultExportFromUrl } from "../module-loader.js";
 import { discoverSelectorCandidates } from "../selector-discovery.js";
 import type { SweetLinkScreenshotHooks } from "../types.js";
-import { CONSOLE_LEVELS, getConsoleMethod, setConsoleMethod } from "../utils/console.js";
+import { captureConsole, createConsoleEvent } from "../utils/console.js";
 import { getBrowserWindow } from "../utils/environment.js";
 import { toError } from "../utils/errors.js";
 import { sanitizeResult } from "../utils/sanitize.js";
-
-type ConsoleLevel = (typeof CONSOLE_LEVELS)[number];
 
 export interface CommandExecutor {
   execute(command: SweetLinkCommand): Promise<SweetLinkCommandResult>;
@@ -80,7 +77,11 @@ async function runScriptCommand(
   started: number,
 ): Promise<SweetLinkCommandResult> {
   const events: SweetLinkConsoleEvent[] = [];
-  const restore = command.captureConsole ? interceptConsole(events) : null;
+  const restore = command.captureConsole
+    ? captureConsole(["log", "info", "warn", "error", "debug"], (level, args) => {
+        events.push(createConsoleEvent(level, args));
+      })
+    : undefined;
   try {
     const moduleSource = `
       'use strict';
@@ -129,9 +130,7 @@ async function runScriptCommand(
     };
     return response;
   } finally {
-    if (restore) {
-      restore();
-    }
+    restore?.();
   }
 }
 
@@ -211,7 +210,6 @@ async function runScreenshotCommand(
   started: number,
   context: CommandExecutorContext,
 ): Promise<SweetLinkCommandResult> {
-  const durationStart = started;
   let targetInfo = context.screenshotHooks.resolveTarget(command);
   try {
     await context.screenshotHooks.applyPreHooks(command, targetInfo);
@@ -219,7 +217,7 @@ async function runScreenshotCommand(
       targetInfo = context.screenshotHooks.resolveTarget(command);
     }
     const data = await context.screenshotHooks.captureScreenshot(command, targetInfo);
-    const durationMs = performance.now() - durationStart;
+    const durationMs = performance.now() - started;
     return {
       ok: true,
       commandId: command.id,
@@ -228,7 +226,7 @@ async function runScreenshotCommand(
     } satisfies SweetLinkCommandResultSuccess;
   } catch (error: unknown) {
     const error_ = toError(error);
-    const durationMs = performance.now() - durationStart;
+    const durationMs = performance.now() - started;
     return {
       ok: false,
       commandId: command.id,
@@ -237,37 +235,4 @@ async function runScreenshotCommand(
       stack: error_.stack,
     } satisfies SweetLinkCommandResultError;
   }
-}
-
-function interceptConsole(buffer: SweetLinkConsoleEvent[]) {
-  const original = new Map<SweetLinkConsoleLevel, Console[SweetLinkConsoleLevel]>();
-  const consoleWithLevels = console;
-
-  for (const level of CONSOLE_LEVELS) {
-    const originalFunction = getConsoleMethod(consoleWithLevels, level);
-    if (typeof originalFunction !== "function") {
-      continue;
-    }
-    original.set(level, originalFunction);
-    const replacement: Console[ConsoleLevel] = ((...arguments_: unknown[]) => {
-      buffer.push({
-        id: `${level}-${Date.now().toString()}-${Math.random().toString(16).slice(2)}`,
-        timestamp: Date.now(),
-        level,
-        args: arguments_.map((argument) => sanitizeResult(argument)),
-      });
-      const typedArguments = arguments_ as Parameters<Console[ConsoleLevel]>;
-      originalFunction.apply(console, typedArguments);
-    }) as Console[ConsoleLevel];
-    setConsoleMethod(consoleWithLevels, level, replacement);
-  }
-
-  return () => {
-    for (const level of CONSOLE_LEVELS) {
-      const stored = original.get(level);
-      if (stored) {
-        setConsoleMethod(consoleWithLevels, level, stored);
-      }
-    }
-  };
 }
