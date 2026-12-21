@@ -31,6 +31,7 @@ vi.mock("node:os", () => ({
 
 const sessionModule = await import("../../src/runtime/session");
 const {
+  executeRunScriptCommand,
   fetchSessionSummaries,
   resolveSessionIdFromHint,
   resolvePromptOption,
@@ -163,6 +164,33 @@ describe("prompt and selector helpers", () => {
 });
 
 describe("session fetch helpers", () => {
+  it("posts the command to the encoded session path and unwraps its result", async () => {
+    const result = { ok: true, data: 42, durationMs: 2, commandId: "cmd" };
+    fetchJsonMock.mockResolvedValueOnce({ result });
+    await expect(
+      executeRunScriptCommand(config, {
+        sessionId: "tab/1 ?",
+        code: "6 * 7",
+        timeoutMs: 500,
+      }),
+    ).resolves.toEqual(result);
+    expect(fetchJsonMock).toHaveBeenCalledWith(
+      "https://daemon.dev/sessions/tab%2F1%20%3F/command",
+      {
+        method: "POST",
+        headers: { Authorization: "Bearer cli-token", "Content-Type": "application/json" },
+        body: expect.any(String),
+      },
+    );
+    expect(JSON.parse(fetchJsonMock.mock.calls[0][1].body)).toEqual({
+      type: "runScript",
+      id: expect.any(String),
+      code: "6 * 7",
+      timeoutMs: 500,
+      captureConsole: false,
+    });
+  });
+
   it("returns console events with auth headers", async () => {
     fetchJsonMock.mockResolvedValueOnce({ sessionId: "session-5", events: [{ id: "e1" }] });
 

@@ -2,7 +2,6 @@ import { Command } from "commander";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const resolveConfigMock = vi.fn();
-const readOptionsMock = vi.fn();
 const resolveScriptMock = vi.fn();
 const resolveSessionIdMock = vi.fn();
 const executeCommandMock = vi.fn();
@@ -10,10 +9,6 @@ const renderResultMock = vi.fn();
 
 vi.mock("../../src/core/config", () => ({
   resolveConfig: resolveConfigMock,
-}));
-
-vi.mock("../../src/core/env", () => ({
-  readCommandOptions: readOptionsMock,
 }));
 
 vi.mock("../../src/runtime/scripts", () => ({
@@ -39,7 +34,6 @@ const config = {
 
 beforeEach(() => {
   resolveConfigMock.mockReset();
-  readOptionsMock.mockReset();
   resolveScriptMock.mockReset();
   resolveSessionIdMock.mockReset();
   executeCommandMock.mockReset();
@@ -51,13 +45,15 @@ describe("registerRunJsCommand", () => {
     const program = new Command();
     registerRunJsCommand(program);
 
-    readOptionsMock.mockReturnValue({ timeout: 123, captureConsole: true });
     resolveConfigMock.mockReturnValue(config);
     resolveScriptMock.mockResolvedValue("console.log(42)");
     resolveSessionIdMock.mockResolvedValue("session-abc");
     executeCommandMock.mockResolvedValue({ ok: true });
 
-    await program.parseAsync(["run-js", "hint", "console.log(1);"], { from: "user" });
+    await program.parseAsync(
+      ["run-js", "hint", "--timeout", "123", "--capture-console", "console.log(1);"],
+      { from: "user" },
+    );
 
     expect(resolveScriptMock).toHaveBeenCalledWith({ timeout: 123, captureConsole: true }, [
       "console.log(1);",

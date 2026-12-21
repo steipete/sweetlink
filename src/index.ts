@@ -11,8 +11,7 @@ import { compact, uniq } from "es-toolkit";
 import type { Browser, ConsoleMessage, Page, Request } from "playwright-core";
 import {
   createSweetLinkCommandId,
-  type SweetLinkCommandResult,
-  type SweetLinkScreenshotHook,
+  type SweetLinkScreenshotCommand,
   type SweetLinkScreenshotRenderer,
   type SweetLinkSelectorCandidate,
 } from "../shared/src/index.js";
@@ -22,7 +21,6 @@ import { registerTrustCaCommand } from "./commands/trust-ca.js";
 import { resolveConfig } from "./core/config.js";
 import type { SweetLinkFileConfig } from "./core/config-file.js";
 import { loadSweetLinkFileConfig } from "./core/config-file.js";
-import { readCommandOptions } from "./core/env.js";
 import {
   cleanupControlledChromeRegistry,
   registerControlledChromeInstance,
@@ -95,6 +93,7 @@ import {
   isSweetLinkSelectorDiscoveryResult,
   resolvePromptOption,
   resolveSessionIdFromHint,
+  sendSessionCommand,
   type SweetLinkConsoleDump,
   type SweetLinkSessionSummary,
 } from "./runtime/session.js";
@@ -1054,7 +1053,7 @@ program
   .option("--timeout <seconds>", "Per-route timeout in seconds (default 45)", Number)
   .option("--resume", "Resume from the last completed route", false)
   .action(async function (this: Command) {
-    const options = readCommandOptions<SmokeCommandOptions>(this);
+    const options = this.optsWithGlobals<SmokeCommandOptions>();
     const routes = deriveSmokeRoutes(options.routes, DEFAULT_SMOKE_ROUTES);
     if (routes.length === 0) {
       console.log(
@@ -1171,7 +1170,7 @@ program
       method === "html2canvas" || method === "html-to-image" ? method : undefined;
 
     const beforeScriptCode = await resolveHookSnippet(options.beforeScript);
-    const commandOptions = readCommandOptions<{ preset?: unknown }>(command);
+    const commandOptions = command.optsWithGlobals<{ preset?: unknown }>();
     const presetCandidate = commandOptions.preset ?? options.preset;
     const presetRaw = typeof presetCandidate === "string" ? presetCandidate.trim() : "";
     const presetName = presetRaw.toLowerCase();
@@ -1184,7 +1183,7 @@ program
         );
       }
     }
-    const hookOptions: Parameters<typeof buildScreenshotHooks>[0] = {
+    const hooks = buildScreenshotHooks({
       selector: options.selector ?? null,
       scrollIntoView: Boolean(options.scrollIntoView),
       scrollSelector: options.scrollSelector,
@@ -1199,9 +1198,7 @@ program
           ? options.delay
           : undefined,
       beforeScript: beforeScriptCode ?? undefined,
-    };
-
-    const hooks = buildScreenshotHooks(hookOptions);
+    });
 
     if (hooks.length > 0) {
       logInfo(
@@ -1209,7 +1206,7 @@ program
       );
     }
 
-    const payload: ScreenshotCommandPayload = {
+    const payload: SweetLinkScreenshotCommand = {
       type: "screenshot",
       id: createSweetLinkCommandId(),
       mode,
@@ -1223,19 +1220,7 @@ program
       hooks: hooks.length > 0 ? hooks : undefined,
     };
 
-    const response = await fetchJson<{ result: SweetLinkCommandResult }>(
-      `${config.daemonBaseUrl}/sessions/${encodeURIComponent(resolvedSessionId)}/command`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-      },
-    );
-
-    const { result } = response;
+    const result = await sendSessionCommand(config, token, resolvedSessionId, payload);
     if (!result.ok) {
       let failedResult = result;
       if (rendererOverride) {
@@ -1307,27 +1292,13 @@ program
       return 20;
     })();
 
-    const payload = {
-      type: "discoverSelectors" as const,
+    const result = await sendSessionCommand(config, token, resolvedSessionId, {
+      type: "discoverSelectors",
       id: createSweetLinkCommandId(),
       scopeSelector: options.scope ?? null,
       limit,
       includeHidden: Boolean(options.includeHidden),
-    };
-
-    const response = await fetchJson<{ result: SweetLinkCommandResult }>(
-      `${config.daemonBaseUrl}/sessions/${encodeURIComponent(resolvedSessionId)}/command`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
-      },
-    );
-
-    const { result } = response;
+    });
     if (!result.ok) {
       renderCommandResult(result);
       process.exitCode = 1;
@@ -1336,7 +1307,7 @@ program
 
     const raw = result.data;
     let candidates: SweetLinkSelectorCandidate[] = [];
-    if (Array.isArray(raw) && raw.every((candidate) => isSweetLinkSelectorCandidate(candidate))) {
+    if (Array.isArray(raw) && raw.every(isSweetLinkSelectorCandidate)) {
       candidates = [...raw];
     } else if (isSweetLinkSelectorDiscoveryResult(raw)) {
       candidates = [...raw.candidates];
@@ -1515,17 +1486,6 @@ interface ScreenshotOptions {
   prompt?: string;
   question?: string;
 }
-
-type ScreenshotCommandPayload = {
-  readonly type: "screenshot";
-  readonly id: string;
-  readonly mode: "full" | "element";
-  readonly selector?: string;
-  readonly quality: number;
-  readonly timeoutMs: number;
-  readonly renderer?: SweetLinkScreenshotRenderer;
-  readonly hooks?: SweetLinkScreenshotHook[];
-};
 
 interface SelectorCommandOptions {
   limit?: number;
@@ -1989,7 +1949,7 @@ async function runSweetLinkSmoke(
   let session = initialSession;
   const failures: SmokeFailure[] = [];
   for (let routeIndex = startIndex; routeIndex < params.routes.length; routeIndex += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: smoke routes must execute sequentially to reuse evolving session state.
+    // Each smoke route inherits the previous route’s session state.
     const result = await executeSmokeRoute(
       context,
       { session, lastKnownUrl },
@@ -2038,7 +1998,6 @@ export const __sweetlinkCliTestHelpers = {
   buildClickScript,
 };
 
-/* biome-ignore lint/performance/noBarrelFile: CLI entrypoint intentionally re-exports runtime helpers for compatibility. */
 export { diagnosticsContainBlockingIssues, logBootstrapDiagnostics } from "./runtime/devtools.js";
 export {
   buildClickScript,

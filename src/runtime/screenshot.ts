@@ -2,14 +2,16 @@ import { writeFile } from "node:fs/promises";
 import type {
   SweetLinkCommandResult,
   SweetLinkCommandResultError,
+  SweetLinkScreenshotCommand,
   SweetLinkScreenshotRenderer,
+  SweetLinkScreenshotResultData,
 } from "../../shared/src/index.js";
 import { runCodexImagePrompt } from "../codex.js";
-import { fetchJson } from "../http.js";
 import type { CliConfig } from "../types.js";
 import { describeAppForPrompt } from "../util/app-label.js";
 import { extractEventMessage, isErrnoException } from "../util/errors.js";
 import { TRAILING_SLASH_PATTERN } from "../util/regex.js";
+import { sendSessionCommand } from "./session.js";
 
 export interface DevToolsCaptureOptions {
   readonly devtoolsUrl: string;
@@ -19,28 +21,13 @@ export interface DevToolsCaptureOptions {
   readonly outputPath: string;
 }
 
-export interface SweetLinkScreenshotResultPayload {
-  readonly mimeType: "image/jpeg";
-  readonly base64: string;
-  readonly width: number;
-  readonly height: number;
-  readonly renderer: SweetLinkScreenshotRenderer;
-}
-
 export type ScreenshotFallbackContext = {
   readonly config: CliConfig;
   readonly token: string;
   readonly sessionId: string;
-  readonly payload: {
-    readonly type: "screenshot";
-    readonly id: string;
-    readonly mode: "full" | "element";
-    readonly selector?: string;
-    readonly quality: number;
-    readonly timeoutMs: number;
-    readonly renderer?: SweetLinkScreenshotRenderer;
-    readonly hooks?: unknown;
-  };
+  readonly payload: SweetLinkScreenshotCommand;
+  readonly rendererOverride: SweetLinkScreenshotRenderer;
+  readonly failureReason?: string | null;
   readonly outputPath: string;
   readonly prompt: string | undefined;
   readonly suppressOutput: boolean;
@@ -91,10 +78,7 @@ export async function maybeDescribeScreenshot(
 }
 
 export async function tryHtmlToImageFallback(
-  context: ScreenshotFallbackContext & {
-    readonly rendererOverride: SweetLinkScreenshotRenderer;
-    readonly failureReason?: string | null;
-  },
+  context: ScreenshotFallbackContext,
 ): Promise<HtmlToImageFallbackOutcome> {
   const {
     rendererOverride,
@@ -113,18 +97,10 @@ export async function tryHtmlToImageFallback(
   );
   console.warn("Falling back to html-to-image renderer…");
 
-  const fallbackResponse = await fetchJson<{ result: SweetLinkCommandResult }>(
-    `${config.daemonBaseUrl}/sessions/${encodeURIComponent(sessionId)}/command`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ ...payload, renderer: "html-to-image" as const }),
-    },
-  );
-  const fallbackResult = fallbackResponse.result;
+  const fallbackResult = await sendSessionCommand(config, token, sessionId, {
+    ...payload,
+    renderer: "html-to-image",
+  });
   if (!fallbackResult.ok) {
     console.error("Fallback html-to-image renderer also failed.");
     return { handled: false, fallbackResult };
@@ -275,11 +251,11 @@ export async function persistScreenshotResult(
   outputPath: string,
   result: SweetLinkCommandResult,
   options: { silent?: boolean } = {},
-): Promise<SweetLinkScreenshotResultPayload> {
+): Promise<SweetLinkScreenshotResultData> {
   if (!result.ok) {
     throw new Error(result.error ?? "Screenshot command failed");
   }
-  const data = result.data as SweetLinkScreenshotResultPayload | undefined;
+  const data = result.data as SweetLinkScreenshotResultData | undefined;
   if (!data || typeof data.base64 !== "string") {
     throw new Error("Screenshot succeeded but no image payload was returned.");
   }

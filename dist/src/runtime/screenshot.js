@@ -1,9 +1,9 @@
 import { writeFile } from "node:fs/promises";
 import { runCodexImagePrompt } from "../codex.js";
-import { fetchJson } from "../http.js";
 import { describeAppForPrompt } from "../util/app-label.js";
 import { extractEventMessage, isErrnoException } from "../util/errors.js";
 import { TRAILING_SLASH_PATTERN } from "../util/regex.js";
+import { sendSessionCommand } from "./session.js";
 export async function maybeDescribeScreenshot(prompt, imagePath, options = {}) {
     const question = prompt?.trim();
     if (!question) {
@@ -31,15 +31,10 @@ export async function tryHtmlToImageFallback(context) {
     const { rendererOverride, failureReason, config, token, sessionId, payload, outputPath, prompt, suppressOutput, } = context;
     console.warn(`Requested renderer "${rendererOverride}" failed: ${failureReason ?? "Unknown error"}`);
     console.warn("Falling back to html-to-image renderer…");
-    const fallbackResponse = await fetchJson(`${config.daemonBaseUrl}/sessions/${encodeURIComponent(sessionId)}/command`, {
-        method: "POST",
-        headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ ...payload, renderer: "html-to-image" }),
+    const fallbackResult = await sendSessionCommand(config, token, sessionId, {
+        ...payload,
+        renderer: "html-to-image",
     });
-    const fallbackResult = fallbackResponse.result;
     if (!fallbackResult.ok) {
         console.error("Fallback html-to-image renderer also failed.");
         return { handled: false, fallbackResult };

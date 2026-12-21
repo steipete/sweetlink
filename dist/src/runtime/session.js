@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { createSweetLinkCommandId } from "../../shared/src/index.js";
+import { createSweetLinkCommandId, } from "../../shared/src/index.js";
 import { fetchJson } from "../http.js";
 import { fetchCliToken } from "../token.js";
 const VALID_SELECTOR_HOOKS = new Set(["data-target", "id", "aria", "role", "structure", "testid"]);
@@ -67,11 +67,9 @@ export async function fetchSessionSummaries(config, existingToken) {
     });
     return await stabilizeSessionCodenames(response.sessions);
 }
-/** Formats a session id + codename pair for CLI display. */
 export function formatSessionHeadline(session) {
     return session.codename ? `${session.codename} (${session.sessionId})` : session.sessionId;
 }
-/** Resolves a human codename or short id to an active SweetLink session. */
 export async function resolveSessionIdFromHint(sessionHint, config) {
     const input = sessionHint.trim();
     if (input.length === 0) {
@@ -82,15 +80,8 @@ export async function resolveSessionIdFromHint(sessionHint, config) {
     }
     const sessions = await fetchSessionSummaries(config);
     const normalized = input.toLowerCase();
-    const matches = sessions.filter((session) => {
-        if (session.sessionId === input || session.sessionId.toLowerCase() === normalized) {
-            return true;
-        }
-        if (session.codename && session.codename.toLowerCase() === normalized) {
-            return true;
-        }
-        return false;
-    });
+    const matches = sessions.filter((session) => session.sessionId.toLowerCase() === normalized ||
+        session.codename?.toLowerCase() === normalized);
     if (matches.length === 0) {
         throw new Error(`No active SweetLink session matches "${sessionHint}". Run \`pnpm sweetlink sessions\` to list active sessions.`);
     }
@@ -104,27 +95,27 @@ export async function resolveSessionIdFromHint(sessionHint, config) {
     }
     return match.sessionId;
 }
-/** Sends a SweetLink runScript command and returns the raw command result. */
-export async function executeRunScriptCommand(config, options) {
-    const token = await fetchCliToken(config);
-    const payload = {
-        type: "runScript",
-        id: createSweetLinkCommandId(),
-        code: options.code,
-        timeoutMs: options.timeoutMs,
-        captureConsole: Boolean(options.captureConsole),
-    };
-    const result = await fetchJson(`${config.daemonBaseUrl}/sessions/${encodeURIComponent(options.sessionId)}/command`, {
+export async function sendSessionCommand(config, token, sessionId, command) {
+    const { result } = await fetchJson(`${config.daemonBaseUrl}/sessions/${encodeURIComponent(sessionId)}/command`, {
         method: "POST",
         headers: {
             Authorization: `Bearer ${token}`,
             "Content-Type": "application/json",
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(command),
     });
-    return result.result;
+    return result;
 }
-/** Returns recent console events captured for a SweetLink session. */
+export async function executeRunScriptCommand(config, options) {
+    const token = await fetchCliToken(config);
+    return sendSessionCommand(config, token, options.sessionId, {
+        type: "runScript",
+        id: createSweetLinkCommandId(),
+        code: options.code,
+        timeoutMs: options.timeoutMs,
+        captureConsole: Boolean(options.captureConsole),
+    });
+}
 export async function fetchConsoleEvents(config, sessionId) {
     const token = await fetchCliToken(config);
     const response = await fetchJson(`${config.daemonBaseUrl}/sessions/${encodeURIComponent(sessionId)}/console`, {
@@ -136,19 +127,9 @@ export async function getSessionSummaryById(config, token, sessionId) {
     const sessions = await fetchSessionSummaries(config, token);
     return sessions.find((session) => session.sessionId === sessionId);
 }
-/** Returns the resolved prompt string for CLI commands. */
 export function resolvePromptOption(options) {
-    const trimmedPrompt = options.prompt?.trim();
-    if (trimmedPrompt) {
-        return trimmedPrompt;
-    }
-    const trimmedQuestion = options.question?.trim();
-    if (trimmedQuestion) {
-        return trimmedQuestion;
-    }
-    return;
+    return options.prompt?.trim() || options.question?.trim() || undefined;
 }
-/** Builds a DOM click script scoped to the provided selector. */
 export function buildClickScript({ selector, scrollIntoView, bubbles, }) {
     const safeSelector = JSON.stringify(selector);
     const notFoundMessage = `SweetLink click: selector ${selector} not found`;
@@ -165,7 +146,6 @@ export function buildClickScript({ selector, scrollIntoView, bubbles, }) {
     lines.push('  const event = new MouseEvent("click", {', "    view: window,", `    bubbles: ${bubbles},`, "    cancelable: true,", "    composed: true", "  });", "  target.dispatchEvent(event);", '  return "clicked";', "})()");
     return lines.join("\n");
 }
-/** Shared guard ensuring candidates from selector discovery are valid. */
 export const isSweetLinkSelectorCandidate = (value) => {
     if (typeof value !== "object" || value === null) {
         return false;
@@ -183,23 +163,16 @@ export const isSweetLinkSelectorCandidate = (value) => {
     }
     const size = candidate.size;
     const position = candidate.position;
-    if (!size || typeof size.width !== "number" || typeof size.height !== "number") {
-        return false;
-    }
-    if (!position || typeof position.top !== "number" || typeof position.left !== "number") {
-        return false;
-    }
-    return true;
+    return (typeof size?.width === "number" &&
+        typeof size.height === "number" &&
+        typeof position?.top === "number" &&
+        typeof position.left === "number");
 };
-/** Wrapper guards selector discovery responses. */
 export const isSweetLinkSelectorDiscoveryResult = (value) => {
     if (typeof value !== "object" || value === null) {
         return false;
     }
     const record = value;
-    if (!Array.isArray(record.candidates)) {
-        return false;
-    }
-    return record.candidates.every((candidate) => isSweetLinkSelectorCandidate(candidate));
+    return Array.isArray(record.candidates) && record.candidates.every(isSweetLinkSelectorCandidate);
 };
 //# sourceMappingURL=session.js.map

@@ -1,35 +1,33 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type {
-  SweetLinkSelectorCandidate,
-  SweetLinkSelectorDiscoveryResult,
+import {
+  createSweetLinkCommandId,
+  type SweetLinkCommand,
+  type SweetLinkCommandResult,
+  type SweetLinkSelectorCandidate,
+  type SweetLinkSelectorDiscoveryResult,
 } from "../../shared/src/index.js";
-import { createSweetLinkCommandId, type SweetLinkCommandResult } from "../../shared/src/index.js";
 import { fetchJson } from "../http.js";
 import { fetchCliToken } from "../token.js";
 import type { CliConfig } from "../types.js";
 
-export interface SweetLinkSessionSummaryResponse {
-  readonly sessions: Array<{
-    readonly sessionId: string;
-    readonly codename?: string;
-    readonly url: string;
-    readonly title: string;
-    readonly topOrigin: string;
-    readonly createdAt: number;
-    readonly lastSeenAt: number;
-    readonly heartbeatMsAgo?: number;
-    readonly consoleEventsBuffered?: number;
-    readonly consoleErrorsBuffered?: number;
-    readonly pendingCommandCount?: number;
-    readonly socketState?: "open" | "closing" | "closed" | "connecting" | "unknown";
-    readonly userAgent?: string;
-    readonly lastConsoleEventAt?: number | null;
-  }>;
+export interface SweetLinkSessionSummary {
+  readonly sessionId: string;
+  readonly codename?: string;
+  readonly url: string;
+  readonly title: string;
+  readonly topOrigin: string;
+  readonly createdAt: number;
+  readonly lastSeenAt: number;
+  readonly heartbeatMsAgo?: number;
+  readonly consoleEventsBuffered?: number;
+  readonly consoleErrorsBuffered?: number;
+  readonly pendingCommandCount?: number;
+  readonly socketState?: "open" | "closing" | "closed" | "connecting" | "unknown";
+  readonly userAgent?: string;
+  readonly lastConsoleEventAt?: number | null;
 }
-
-export type SweetLinkSessionSummary = SweetLinkSessionSummaryResponse["sessions"][number];
 
 export interface SweetLinkConsoleDump {
   readonly id: string;
@@ -121,7 +119,7 @@ export async function fetchSessionSummaries(
   existingToken?: string,
 ): Promise<SweetLinkSessionSummary[]> {
   const token = existingToken ?? (await fetchCliToken(config));
-  const response = await fetchJson<SweetLinkSessionSummaryResponse>(
+  const response = await fetchJson<{ sessions: SweetLinkSessionSummary[] }>(
     `${config.daemonBaseUrl}/sessions`,
     {
       headers: { Authorization: `Bearer ${token}` },
@@ -130,12 +128,10 @@ export async function fetchSessionSummaries(
   return await stabilizeSessionCodenames(response.sessions);
 }
 
-/** Formats a session id + codename pair for CLI display. */
 export function formatSessionHeadline(session: { sessionId: string; codename?: string }): string {
   return session.codename ? `${session.codename} (${session.sessionId})` : session.sessionId;
 }
 
-/** Resolves a human codename or short id to an active SweetLink session. */
 export async function resolveSessionIdFromHint(
   sessionHint: string,
   config: CliConfig,
@@ -151,15 +147,11 @@ export async function resolveSessionIdFromHint(
   const sessions = await fetchSessionSummaries(config);
 
   const normalized = input.toLowerCase();
-  const matches = sessions.filter((session) => {
-    if (session.sessionId === input || session.sessionId.toLowerCase() === normalized) {
-      return true;
-    }
-    if (session.codename && session.codename.toLowerCase() === normalized) {
-      return true;
-    }
-    return false;
-  });
+  const matches = sessions.filter(
+    (session) =>
+      session.sessionId.toLowerCase() === normalized ||
+      session.codename?.toLowerCase() === normalized,
+  );
 
   if (matches.length === 0) {
     throw new Error(
@@ -181,36 +173,40 @@ export async function resolveSessionIdFromHint(
   return match.sessionId;
 }
 
-/** Sends a SweetLink runScript command and returns the raw command result. */
-export async function executeRunScriptCommand(
+export async function sendSessionCommand(
   config: CliConfig,
-  options: RunScriptCommandOptions,
+  token: string,
+  sessionId: string,
+  command: SweetLinkCommand,
 ): Promise<SweetLinkCommandResult> {
-  const token = await fetchCliToken(config);
-  const payload = {
-    type: "runScript" as const,
-    id: createSweetLinkCommandId(),
-    code: options.code,
-    timeoutMs: options.timeoutMs,
-    captureConsole: Boolean(options.captureConsole),
-  };
-
-  const result = await fetchJson<{ result: SweetLinkCommandResult }>(
-    `${config.daemonBaseUrl}/sessions/${encodeURIComponent(options.sessionId)}/command`,
+  const { result } = await fetchJson<{ result: SweetLinkCommandResult }>(
+    `${config.daemonBaseUrl}/sessions/${encodeURIComponent(sessionId)}/command`,
     {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(command),
     },
   );
-
-  return result.result;
+  return result;
 }
 
-/** Returns recent console events captured for a SweetLink session. */
+export async function executeRunScriptCommand(
+  config: CliConfig,
+  options: RunScriptCommandOptions,
+): Promise<SweetLinkCommandResult> {
+  const token = await fetchCliToken(config);
+  return sendSessionCommand(config, token, options.sessionId, {
+    type: "runScript",
+    id: createSweetLinkCommandId(),
+    code: options.code,
+    timeoutMs: options.timeoutMs,
+    captureConsole: Boolean(options.captureConsole),
+  });
+}
+
 export async function fetchConsoleEvents(
   config: CliConfig,
   sessionId: string,
@@ -234,25 +230,13 @@ export async function getSessionSummaryById(
   return sessions.find((session) => session.sessionId === sessionId);
 }
 
-/** Returns the resolved prompt string for CLI commands. */
 export function resolvePromptOption(options: {
   prompt?: string;
   question?: string;
 }): string | undefined {
-  const trimmedPrompt = options.prompt?.trim();
-  if (trimmedPrompt) {
-    return trimmedPrompt;
-  }
-
-  const trimmedQuestion = options.question?.trim();
-  if (trimmedQuestion) {
-    return trimmedQuestion;
-  }
-
-  return;
+  return options.prompt?.trim() || options.question?.trim() || undefined;
 }
 
-/** Builds a DOM click script scoped to the provided selector. */
 export function buildClickScript({
   selector,
   scrollIntoView,
@@ -296,7 +280,6 @@ export function buildClickScript({
   return lines.join("\n");
 }
 
-/** Shared guard ensuring candidates from selector discovery are valid. */
 export const isSweetLinkSelectorCandidate = (
   value: unknown,
 ): value is SweetLinkSelectorCandidate => {
@@ -318,16 +301,14 @@ export const isSweetLinkSelectorCandidate = (
   }
   const size = candidate.size as Record<string, unknown> | undefined;
   const position = candidate.position as Record<string, unknown> | undefined;
-  if (!size || typeof size.width !== "number" || typeof size.height !== "number") {
-    return false;
-  }
-  if (!position || typeof position.top !== "number" || typeof position.left !== "number") {
-    return false;
-  }
-  return true;
+  return (
+    typeof size?.width === "number" &&
+    typeof size.height === "number" &&
+    typeof position?.top === "number" &&
+    typeof position.left === "number"
+  );
 };
 
-/** Wrapper guards selector discovery responses. */
 export const isSweetLinkSelectorDiscoveryResult = (
   value: unknown,
 ): value is SweetLinkSelectorDiscoveryResult => {
@@ -335,8 +316,5 @@ export const isSweetLinkSelectorDiscoveryResult = (
     return false;
   }
   const record = value as Record<string, unknown>;
-  if (!Array.isArray(record.candidates)) {
-    return false;
-  }
-  return record.candidates.every((candidate) => isSweetLinkSelectorCandidate(candidate));
+  return Array.isArray(record.candidates) && record.candidates.every(isSweetLinkSelectorCandidate);
 };

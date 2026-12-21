@@ -1,8 +1,6 @@
 import { resolveConfig } from "../core/config.js";
-import { readCommandOptions } from "../core/env.js";
 import { renderCommandResult, resolveScript } from "../runtime/scripts.js";
 import { executeRunScriptCommand, resolveSessionIdFromHint } from "../runtime/session.js";
-/** Registers the `sweetlink run-js` command. */
 export function registerRunJsCommand(program) {
     program
         .command("run-js <sessionId> [inline...]")
@@ -12,7 +10,7 @@ export function registerRunJsCommand(program) {
         .option("--capture-console", "Return console output from the page context", false)
         .option("-t, --timeout <ms>", "Command timeout in milliseconds (default 15_000)", Number, 15_000)
         .action(async function (sessionId, inline) {
-        const options = readCommandOptions(this);
+        const options = this.optsWithGlobals();
         const code = await resolveScript(options, inline);
         const config = resolveConfig(this);
         const resolvedSessionId = await resolveSessionIdFromHint(sessionId, config);

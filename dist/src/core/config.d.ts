@@ -9,7 +9,6 @@ export interface RootProgramOptions {
     readonly oauthScriptPath: string | null;
     readonly servers: ServerConfig[];
 }
-/** Reads the root program options, falling back to defaults when values are missing. */
 export declare const readRootProgramOptions: (command: Command) => RootProgramOptions;
 /** Extracts SweetLink CLI configuration (app/daemon URLs and admin key). */
 export declare function resolveConfig(command: Command): CliConfig;
