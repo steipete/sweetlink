@@ -31,10 +31,8 @@ describe("resolveHookSnippet", () => {
     await expect(resolveHookSnippet(`@ ${hookPath}`)).resolves.toContain("from file");
   });
 
-  it("loads snippets from file:// URLs", async () => {
-    const hookPath = await createTempHook('console.log("via file url");');
-    const fileUrl = `file://${hookPath}`;
-    await expect(resolveHookSnippet(fileUrl)).resolves.toContain("via file url");
+  it("only treats @ as a file reference, matching the CLI", async () => {
+    await expect(resolveHookSnippet("file://example")).resolves.toBe("file://example");
   });
 
   it("throws when @ is provided without a path", async () => {

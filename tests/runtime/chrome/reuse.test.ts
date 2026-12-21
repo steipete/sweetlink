@@ -19,7 +19,8 @@ vi.mock("../../../src/runtime/devtools/cdp", () => ({
 }));
 
 const urlsRoughlyMatchMock = vi.fn();
-vi.mock("../../../src/runtime/url", () => ({
+vi.mock("../../../src/runtime/url", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../src/runtime/url")>()),
   urlsRoughlyMatch: urlsRoughlyMatchMock,
 }));
 
@@ -80,21 +81,8 @@ vi.mock("node:net", () => ({
   createServer,
 }));
 
-const {
-  reuseExistingControlledChrome,
-  extractPortFromUrl,
-  persistDevToolsReuse,
-  findAvailablePort,
-} = await import("../../../src/runtime/chrome/reuse");
-
-describe("extractPortFromUrl", () => {
-  it("parses explicit ports and protocol defaults", () => {
-    expect(extractPortFromUrl("http://localhost:5000")).toBe(5000);
-    expect(extractPortFromUrl("https://example.dev/app")).toBe(443);
-    expect(extractPortFromUrl("http://example.dev/app")).toBe(80);
-    expect(extractPortFromUrl("invalid-url")).toBeNull();
-  });
-});
+const { reuseExistingControlledChrome, persistDevToolsReuse, findAvailablePort } =
+  await import("../../../src/runtime/chrome/reuse");
 
 describe("persistDevToolsReuse", () => {
   beforeEach(() => {

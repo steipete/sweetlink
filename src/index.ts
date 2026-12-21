@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, readFile, rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -19,7 +19,7 @@ import {
 import { registerClickCommand } from "./commands/click.js";
 import { registerRunJsCommand } from "./commands/run-js.js";
 import { registerTrustCaCommand } from "./commands/trust-ca.js";
-import { readRootProgramOptions, resolveConfig } from "./core/config.js";
+import { resolveConfig } from "./core/config.js";
 import type { SweetLinkFileConfig } from "./core/config-file.js";
 import { loadSweetLinkFileConfig } from "./core/config-file.js";
 import { cloneProcessEnv, readCommandOptions } from "./core/env.js";
@@ -84,7 +84,7 @@ import {
   tryDevToolsRecovery,
   tryHtmlToImageFallback,
 } from "./runtime/screenshot.js";
-import { renderCommandResult } from "./runtime/scripts.js";
+import { renderCommandResult, resolveHookSnippet } from "./runtime/scripts.js";
 import {
   buildClickScript,
   fetchConsoleEvents,
@@ -116,9 +116,9 @@ import {
 import {
   buildWaitCandidateUrls,
   configurePathRedirects,
-  normalizeUrlForMatch,
-  trimTrailingSlash,
+  matchesCliLocation,
 } from "./runtime/url.js";
+import { formatPathForDisplay } from "./util/path.js";
 import { buildScreenshotHooks } from "./screenshot-hooks.js";
 import { fetchCliToken } from "./token.js";
 import type { CliConfig, ServerConfig } from "./types.js";
@@ -155,7 +155,6 @@ try {
 }
 
 const SESSION_RECOVERY_PATTERN = /session not found|session did not exist|session not available/i;
-const LEADING_SLASH_PATTERN = /^\/+/;
 const OAUTH_URL_PATTERN = /oauth|authorize/i;
 const TRAILING_SLASH_PATTERN = /\/?$/;
 
@@ -195,7 +194,6 @@ program
 
 maybeInstallMkcertDispatcher();
 
-const LOOSE_PATH_SUFFIXES: ReadonlySet<string> = new Set(["home", "index", "overview"]);
 const { config: fileConfig } = loadSweetLinkFileConfig();
 configurePathRedirects(fileConfig.redirects);
 const {
@@ -489,7 +487,7 @@ program
     false,
   )
   .action(async (options: OpenCommandOptions, command: Command) => {
-    await runOpenCommand(options, command, program);
+    await runOpenCommand(options, command);
   });
 
 program
@@ -501,12 +499,8 @@ program
     runDaemonCommand(command);
   });
 
-async function runOpenCommand(
-  options: OpenCommandOptions,
-  command: Command,
-  rootProgram: Command,
-): Promise<void> {
-  const context = buildOpenCommandContext(options, command, rootProgram);
+async function runOpenCommand(options: OpenCommandOptions, command: Command): Promise<void> {
+  const context = buildOpenCommandContext(options, command);
   if (!context.controlled) {
     if (options.devtools === false) {
       console.log("--no-devtools is ignored when launching an uncontrolled browser window.");
@@ -571,15 +565,10 @@ function runDaemonCommand(command: Command): void {
 function buildOpenCommandContext(
   options: OpenCommandOptions,
   command: Command,
-  rootProgram: Command,
 ): OpenCommandContext {
   const config = resolveConfig(command);
   const env = normalizeOpenCommandEnvironment(options.env);
-  const parent = command.parent ?? rootProgram;
-  const parentOptions = readRootProgramOptions(parent);
-  const developmentBaseUrl = parentOptions.appUrl;
-  const productionBaseUrl = defaultProdAppUrl;
-  const baseUrl = env === "prod" ? productionBaseUrl : developmentBaseUrl;
+  const baseUrl = env === "prod" ? defaultProdAppUrl : config.appBaseUrl;
   const explicitTarget = resolveExplicitTargetUrl(options.url);
   const targetUrl = explicitTarget ?? buildOpenCommandTargetUrl(baseUrl, options.path);
   const serverConfig = config.servers[env] ?? null;
@@ -727,6 +716,47 @@ interface ControlledReuseResult {
   readonly userDataDir?: string;
 }
 
+async function bootstrapControlledTab(
+  context: OpenCommandContext,
+  { devtoolsUrl, userDataDir }: { devtoolsUrl: string; userDataDir?: string },
+) {
+  await registerControlledChromeInstance(devtoolsUrl, userDataDir);
+  await cleanupControlledChromeRegistry(devtoolsUrl);
+  await signalSweetLinkBootstrap(devtoolsUrl, context.targetUrlString);
+  try {
+    const deepLinkResult = await ensureDeepLinkAuthFlow({
+      devtoolsUrl,
+      targetUrl: context.targetUrlString,
+      oauthScriptPath: context.oauthScriptPath,
+    });
+    if (deepLinkResult.signInClicked) {
+      console.log("Triggered Sweetistics sign-in to reach the deep link.");
+    }
+    const oauthAttempt = deepLinkResult.oauthAttempt;
+    if (oauthAttempt) {
+      if (oauthAttempt.handled) {
+        console.log(
+          `Automatically approved the OAuth prompt via ${oauthAttempt.action ?? "click"}${
+            oauthAttempt.clickedText ? ` (${oauthAttempt.clickedText})` : ""
+          }.`,
+        );
+      } else if (oauthAttempt.reason && oauthAttempt.reason !== "button-not-found") {
+        const locationHint =
+          oauthAttempt.url || oauthAttempt.title || oauthAttempt.host
+            ? ` (at ${oauthAttempt.title ?? oauthAttempt.host ?? "unknown page"} ${oauthAttempt.url ?? ""})`
+            : "";
+        console.log(`OAuth auto-accept skipped: ${oauthAttempt.reason}${locationHint}.`);
+      }
+    }
+    return deepLinkResult;
+  } catch (error) {
+    if (sweetLinkDebug) {
+      console.warn("Deep-link auth flow failed:", error);
+    }
+    return null;
+  }
+}
+
 async function handleControlledReuse(
   context: OpenCommandContext,
   waitToken: string | null,
@@ -735,39 +765,7 @@ async function handleControlledReuse(
   const shouldFocus = context.foreground && !context.headless;
   let deepLinkResult: Awaited<ReturnType<typeof ensureDeepLinkAuthFlow>> | null = null;
   if (context.enableDevtools) {
-    await registerControlledChromeInstance(reuseResult.devtoolsUrl, reuseResult.userDataDir);
-    await cleanupControlledChromeRegistry(reuseResult.devtoolsUrl);
-    await signalSweetLinkBootstrap(reuseResult.devtoolsUrl, context.targetUrlString);
-    try {
-      deepLinkResult = await ensureDeepLinkAuthFlow({
-        devtoolsUrl: reuseResult.devtoolsUrl,
-        targetUrl: context.targetUrlString,
-        oauthScriptPath: context.oauthScriptPath,
-      });
-      if (deepLinkResult.signInClicked) {
-        console.log("Triggered Sweetistics sign-in to reach the deep link.");
-      }
-      const oauthAttempt = deepLinkResult.oauthAttempt;
-      if (oauthAttempt) {
-        if (oauthAttempt.handled) {
-          console.log(
-            `Automatically approved the OAuth prompt via ${oauthAttempt.action ?? "click"}${
-              oauthAttempt.clickedText ? ` (${oauthAttempt.clickedText})` : ""
-            }.`,
-          );
-        } else if (oauthAttempt.reason && oauthAttempt.reason !== "button-not-found") {
-          const locationHint =
-            oauthAttempt.url || oauthAttempt.title || oauthAttempt.host
-              ? ` (at ${oauthAttempt.title ?? oauthAttempt.host ?? "unknown page"} ${oauthAttempt.url ?? ""})`
-              : "";
-          console.log(`OAuth auto-accept skipped: ${oauthAttempt.reason}${locationHint}.`);
-        }
-      }
-    } catch (error) {
-      if (sweetLinkDebug) {
-        console.warn("Deep-link auth flow failed:", error);
-      }
-    }
+    deepLinkResult = await bootstrapControlledTab(context, reuseResult);
   } else {
     console.log(
       "DevTools automation disabled (--no-devtools); skipping telemetry bootstrap and OAuth auto-click.",
@@ -838,41 +836,9 @@ async function handleControlledLaunch(
     headless: context.headless,
     foreground: context.foreground,
   });
-  const userDataDirectoryDisplay = info.userDataDir.replace(os.homedir(), "~");
+  const userDataDirectoryDisplay = formatPathForDisplay(info.userDataDir);
   if (context.enableDevtools) {
-    await registerControlledChromeInstance(info.devtoolsUrl, info.userDataDir);
-    await cleanupControlledChromeRegistry(info.devtoolsUrl);
-    await signalSweetLinkBootstrap(info.devtoolsUrl, context.targetUrlString);
-    try {
-      const deepLinkResult = await ensureDeepLinkAuthFlow({
-        devtoolsUrl: info.devtoolsUrl,
-        targetUrl: context.targetUrlString,
-        oauthScriptPath: context.oauthScriptPath,
-      });
-      if (deepLinkResult.signInClicked) {
-        console.log("Triggered Sweetistics sign-in to reach the deep link.");
-      }
-      const oauthAttempt = deepLinkResult.oauthAttempt;
-      if (oauthAttempt) {
-        if (oauthAttempt.handled) {
-          console.log(
-            `Automatically approved the OAuth prompt via ${oauthAttempt.action ?? "click"}${
-              oauthAttempt.clickedText ? ` (${oauthAttempt.clickedText})` : ""
-            }.`,
-          );
-        } else if (oauthAttempt.reason && oauthAttempt.reason !== "button-not-found") {
-          const locationHint =
-            oauthAttempt.url || oauthAttempt.title || oauthAttempt.host
-              ? ` (at ${oauthAttempt.title ?? oauthAttempt.host ?? "unknown page"} ${oauthAttempt.url ?? ""})`
-              : "";
-          console.log(`OAuth auto-accept skipped: ${oauthAttempt.reason}${locationHint}.`);
-        }
-      }
-    } catch (error) {
-      if (sweetLinkDebug) {
-        console.warn("Deep-link auth flow failed:", error);
-      }
-    }
+    await bootstrapControlledTab(context, info);
   } else {
     console.log("DevTools automation disabled (--no-devtools); launched without OAuth auto-click.");
   }
@@ -1184,7 +1150,6 @@ program
         sessionUrl: sessionSummary.url,
         selector: options.selector,
         quality,
-        mode,
       });
       if (devtoolsCaptureResult) {
         logInfo(
@@ -1273,6 +1238,7 @@ program
 
     const { result } = response;
     if (!result.ok) {
+      let failedResult = result;
       if (rendererOverride) {
         const fallbackOutcome = await tryHtmlToImageFallback({
           config,
@@ -1289,29 +1255,7 @@ program
           return;
         }
 
-        const fallbackError = fallbackOutcome.fallbackResult.ok
-          ? null
-          : fallbackOutcome.fallbackResult.error;
-        const recovered = await tryDevToolsRecovery({
-          sessionUrl: sessionSummary?.url,
-          devtoolsUrl,
-          selector: options.selector,
-          quality,
-          mode,
-          outputPath,
-          prompt,
-          suppressOutput,
-          logInfo,
-          appLabel: config.appLabel,
-          failureReason: fallbackError ?? result.error,
-        });
-        if (recovered) {
-          return;
-        }
-
-        renderCommandResult(fallbackOutcome.fallbackResult);
-        process.exitCode = 1;
-        return;
+        failedResult = fallbackOutcome.fallbackResult;
       }
 
       const recovered = await tryDevToolsRecovery({
@@ -1319,19 +1263,18 @@ program
         devtoolsUrl,
         selector: options.selector,
         quality,
-        mode,
         outputPath,
         prompt,
         suppressOutput,
         logInfo,
         appLabel: config.appLabel,
-        failureReason: result.error,
+        failureReason: failedResult.error ?? result.error,
       });
       if (recovered) {
         return;
       }
 
-      renderCommandResult(result);
+      renderCommandResult(failedResult);
       process.exitCode = 1;
       return;
     }
@@ -1534,29 +1477,7 @@ try {
   }
 }
 
-async function resolveHookSnippet(value?: string): Promise<string | null> {
-  if (!value) {
-    return null;
-  }
-  const trimmed = value.trim();
-  if (trimmed.length === 0) {
-    return null;
-  }
-  if (trimmed.startsWith("@")) {
-    const candidatePath = trimmed.slice(1).trim();
-    if (!candidatePath) {
-      throw new Error("Expected a file path after @ for --before-script.");
-    }
-    const absolute = path.isAbsolute(candidatePath) ? candidatePath : path.resolve(candidatePath);
-    const hookContents = await readFile(absolute, "utf8");
-    return hookContents.toString();
-  }
-  return trimmed;
-}
-
-export function formatPathForDisplay(value: string): string {
-  return value.replace(os.homedir(), "~");
-}
+export { formatPathForDisplay } from "./util/path.js";
 
 function reportError(error: unknown): void {
   if (error instanceof CommanderError) {
@@ -1951,7 +1872,7 @@ async function executeSmokeRoute(
   }
 
   const finalHref = diagnostics.locationHref ?? "unknown";
-  if (!urlsRoughlyMatch(finalHref, targetUrl.toString())) {
+  if (!matchesCliLocation(finalHref, targetUrl.toString())) {
     console.warn(`  Expected ${targetUrl.toString()} but browser reported ${finalHref}.`);
     return {
       session,
@@ -2108,21 +2029,6 @@ async function runSweetLinkSmoke(
   }
 }
 
-function extractPathSegments(routePath: string): string[] {
-  const normalized = trimTrailingSlash(routePath);
-  if (normalized === "/" || normalized.length === 0) {
-    return [];
-  }
-  return normalized.replace(LEADING_SLASH_PATTERN, "").split("/");
-}
-
-function suffixSegmentsAllowed(segments: string[]): boolean {
-  if (segments.length === 0) {
-    return true;
-  }
-  return segments.every((segment) => LOOSE_PATH_SUFFIXES.has(segment));
-}
-
 export const __sweetlinkCliTestHelpers = {
   collectChromeCookies,
   normalizePuppeteerCookie,
@@ -2143,33 +2049,6 @@ export {
   resolvePromptOption,
   resolveSessionIdFromHint,
 } from "./runtime/session.js";
-
-function urlsRoughlyMatch(a: string, b: string): boolean {
-  const urlA = normalizeUrlForMatch(a);
-  const urlB = normalizeUrlForMatch(b);
-  if (!(urlA && urlB)) {
-    return a === b;
-  }
-  if (urlA.origin !== urlB.origin) {
-    return false;
-  }
-  const pathA = trimTrailingSlash(urlA.pathname);
-  const pathB = trimTrailingSlash(urlB.pathname);
-  if (pathA === pathB) {
-    return true;
-  }
-  const segmentsA = extractPathSegments(pathA);
-  const segmentsB = extractPathSegments(pathB);
-  const minLength = Math.min(segmentsA.length, segmentsB.length);
-  for (let index = 0; index < minLength; index += 1) {
-    if (segmentsA[index] !== segmentsB[index]) {
-      return false;
-    }
-  }
-  const remainderA = segmentsA.slice(minLength);
-  const remainderB = segmentsB.slice(minLength);
-  return suffixSegmentsAllowed(remainderA) && suffixSegmentsAllowed(remainderB);
-}
 
 async function devtoolsAuthorize(options: { url?: string }, command: Command): Promise<void> {
   const devtoolsConfig = await loadDevToolsConfig();
@@ -2663,7 +2542,7 @@ function findBestSessionMatch(
   }
   const { targetUrl } = config;
   if (targetUrl) {
-    const match = sessions.find((session) => urlsRoughlyMatch(session.url, targetUrl));
+    const match = sessions.find((session) => matchesCliLocation(session.url, targetUrl));
     if (match) {
       return match;
     }

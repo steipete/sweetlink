@@ -1,4 +1,3 @@
-import type { Browser, Page } from "playwright-core";
 import type { Browser as PuppeteerBrowser, Page as PuppeteerPage } from "puppeteer-core";
 export interface SweetLinkBootstrapDiagnostics {
     readyState?: string;
@@ -29,10 +28,6 @@ export interface DevToolsTabEntry {
     type?: string;
     webSocketDebuggerUrl?: string;
 }
-export type ResolvedDevToolsConnection = {
-    browser: Browser;
-    page: Page;
-};
 export type TwitterOauthAutoAcceptResult = {
     handled: boolean;
     action?: string;

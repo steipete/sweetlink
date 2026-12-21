@@ -12,13 +12,11 @@ const noop = () => {
 
 const mocks = vi.hoisted(() => ({
   runCodexImagePrompt: vi.fn<(path: string, prompt: string) => Promise<number>>(),
-  runCodexTextPrompt: vi.fn<(prompt: string) => Promise<number>>(),
   fetchJson: vi.fn(),
 }));
 
 vi.mock("../../src/codex", () => ({
   runCodexImagePrompt: mocks.runCodexImagePrompt,
-  runCodexTextPrompt: mocks.runCodexTextPrompt,
 }));
 
 vi.mock("../../src/http", () => ({
@@ -26,12 +24,8 @@ vi.mock("../../src/http", () => ({
 }));
 
 const screenshotModule = await import("../../src/runtime/screenshot");
-const {
-  maybeDescribeScreenshot,
-  maybeAnalyzeConsoleWithPrompt,
-  tryHtmlToImageFallback,
-  persistScreenshotResult,
-} = screenshotModule;
+const { maybeDescribeScreenshot, tryHtmlToImageFallback, persistScreenshotResult } =
+  screenshotModule;
 
 describe("maybeDescribeScreenshot", () => {
   beforeEach(() => {
@@ -80,78 +74,6 @@ describe("maybeDescribeScreenshot", () => {
     await maybeDescribeScreenshot("Summarize the graph", "/tmp/screenshot.jpg");
 
     expect(warnSpy).toHaveBeenCalledWith("Codex exited with status 3.");
-    warnSpy.mockRestore();
-  });
-});
-
-describe("maybeAnalyzeConsoleWithPrompt", () => {
-  beforeEach(() => {
-    mocks.runCodexTextPrompt.mockReset();
-  });
-
-  it("returns false when prompt is empty", async () => {
-    const result = await maybeAnalyzeConsoleWithPrompt("   ", "#cta", []);
-
-    expect(result).toBe(false);
-    expect(mocks.runCodexTextPrompt).not.toHaveBeenCalled();
-  });
-
-  it("records console lines and returns true when Codex succeeds", async () => {
-    mocks.runCodexTextPrompt.mockResolvedValue(0);
-    const logSpy = vi.spyOn(console, "log").mockImplementation(noop);
-    const events = [{ id: "a", timestamp: 1000, level: "error", args: ["boom"] }];
-
-    const result = await maybeAnalyzeConsoleWithPrompt("Why failed?", "#cta", events, {
-      appLabel: "Ops Console",
-    });
-
-    expect(result).toBe(true);
-    expect(logSpy).toHaveBeenCalledWith(
-      "Asking Codex about console output after #cta: Why failed?",
-    );
-    expect(mocks.runCodexTextPrompt).toHaveBeenCalledWith(
-      expect.stringContaining("Console output"),
-    );
-
-    logSpy.mockRestore();
-  });
-
-  it("warns and returns false when Codex exits with a failure code", async () => {
-    mocks.runCodexTextPrompt.mockResolvedValue(2);
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(noop);
-
-    const result = await maybeAnalyzeConsoleWithPrompt("Still broken?", "#cta", []);
-
-    expect(result).toBe(false);
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("Codex exited with status 2"));
-
-    warnSpy.mockRestore();
-  });
-
-  it("logs a hint when Codex is missing on the system", async () => {
-    const error = new Error("missing");
-    (error as NodeJS.ErrnoException).code = "ENOENT";
-    mocks.runCodexTextPrompt.mockRejectedValue(error);
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(noop);
-
-    const result = await maybeAnalyzeConsoleWithPrompt("Need logs", "#cta", []);
-
-    expect(result).toBe(false);
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("Codex CLI not found"));
-    warnSpy.mockRestore();
-  });
-
-  it("logs when Codex fails for other reasons", async () => {
-    const error = new Error("network timeout");
-    mocks.runCodexTextPrompt.mockRejectedValue(error);
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(noop);
-
-    const result = await maybeAnalyzeConsoleWithPrompt("Need context", "#cta", []);
-
-    expect(result).toBe(false);
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining("Codex CLI failed: network timeout"),
-    );
     warnSpy.mockRestore();
   });
 });

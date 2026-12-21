@@ -115,6 +115,11 @@ describe("codex helpers", () => {
     expect(child.stdin.write).not.toHaveBeenCalled();
   });
 
+  it("skips an empty console question", async () => {
+    expect(await analyzeConsoleWithCodex("#cta", "  ", [])).toBe(false);
+    expect(spawnMock).not.toHaveBeenCalled();
+  });
+
   it("returns true when console analysis completes successfully", async () => {
     const child = createChild();
     spawnMock.mockReturnValue(child);

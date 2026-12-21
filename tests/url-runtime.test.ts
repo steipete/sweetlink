@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   buildWaitCandidateUrls,
   configurePathRedirects,
+  extractPortFromUrl,
+  matchesCliLocation,
   normalizeUrlForMatch,
   trimTrailingSlash,
   urlsRoughlyMatch,
@@ -16,6 +18,15 @@ describe("runtime/url utilities", () => {
     expect(normalizeUrlForMatch("https://app.example.dev/path")?.hostname).toBe("app.example.dev");
     expect(normalizeUrlForMatch("not-a-url")).toBeNull();
     expect(normalizeUrlForMatch()).toBeNull();
+  });
+
+  it("keeps CLI home matching separate from navigation redirects", () => {
+    const base = "https://example.test";
+    expect(matchesCliLocation(base, base + "/home")).toBe(true);
+    expect(urlsRoughlyMatch(base, base + "/home")).toBe(false);
+    configurePathRedirects({ "/": "/dashboard" });
+    expect(matchesCliLocation(base, base + "/dashboard")).toBe(false);
+    expect(urlsRoughlyMatch(base, base + "/dashboard")).toBe(true);
   });
 
   it("trims trailing slashes but preserves root path", () => {
@@ -85,5 +96,14 @@ describe("runtime/url utilities", () => {
     ).toBe(true);
     const candidates = buildWaitCandidateUrls("https://localhost:3000/");
     expect(candidates).toContain("https://localhost:3000/timeline");
+  });
+});
+
+describe("extractPortFromUrl", () => {
+  it("parses explicit ports and protocol defaults", () => {
+    expect(extractPortFromUrl("http://localhost:5000")).toBe(5000);
+    expect(extractPortFromUrl("https://example.dev/app")).toBe(443);
+    expect(extractPortFromUrl("http://example.dev/app")).toBe(80);
+    expect(extractPortFromUrl("invalid-url")).toBeNull();
   });
 });

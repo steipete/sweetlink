@@ -4,7 +4,7 @@ import { buildCookieOrigins, collectChromeCookies, normalizePuppeteerCookie } fr
 import { deriveDevtoolsLinkInfo } from "./runtime/devtools.js";
 import { buildClickScript } from "./runtime/session.js";
 import { buildWaitCandidateUrls } from "./runtime/url.js";
-export declare function formatPathForDisplay(value: string): string;
+export { formatPathForDisplay } from "./util/path.js";
 export declare const __sweetlinkCliTestHelpers: {
     collectChromeCookies: typeof collectChromeCookies;
     normalizePuppeteerCookie: typeof normalizePuppeteerCookie;

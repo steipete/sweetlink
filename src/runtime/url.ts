@@ -1,7 +1,8 @@
 import { URL } from "node:url";
 import { LEADING_SLASH_PATTERN, TRAILING_SLASH_PATTERN } from "../util/regex.js";
 
-export const LOOSE_PATH_SUFFIXES = ["index", "overview"] as const;
+const LOOSE_PATH_SUFFIXES = ["index", "overview"];
+const CLI_PATH_SUFFIXES = [...LOOSE_PATH_SUFFIXES, "home"];
 
 let pathRedirects: Record<string, string> = {};
 
@@ -28,6 +29,15 @@ export function normalizeUrlForMatch(input?: string | null): URL | null {
   }
 }
 
+export function extractPortFromUrl(value: string): number | null {
+  const url = normalizeUrlForMatch(value);
+  if (!url) return null;
+  if (url.port) return Number(url.port);
+  if (url.protocol === "http:") return 80;
+  if (url.protocol === "https:") return 443;
+  return null;
+}
+
 export function trimTrailingSlash(path: string): string {
   if (!path) {
     return "/";
@@ -39,7 +49,7 @@ export function trimTrailingSlash(path: string): string {
   return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
 }
 
-export function extractPathSegments(path: string): string[] {
+function extractPathSegments(path: string): string[] {
   const normalized = trimTrailingSlash(path);
   if (normalized === "/" || normalized.length === 0) {
     return [];
@@ -47,16 +57,21 @@ export function extractPathSegments(path: string): string[] {
   return normalized.replace(LEADING_SLASH_PATTERN, "").split("/");
 }
 
-export function suffixSegmentsAllowed(segments: string[]): boolean {
-  if (segments.length === 0) {
-    return true;
-  }
-  return segments.every((segment) =>
-    LOOSE_PATH_SUFFIXES.includes(segment as (typeof LOOSE_PATH_SUFFIXES)[number]),
-  );
+// CLI telemetry accepts /home, while runtime navigation follows configured redirects.
+export function matchesCliLocation(a: string, b: string): boolean {
+  return matchLocation(a, b, CLI_PATH_SUFFIXES, trimTrailingSlash);
 }
 
 export function urlsRoughlyMatch(a: string, b: string): boolean {
+  return matchLocation(a, b, LOOSE_PATH_SUFFIXES, normalizePathWithRedirect);
+}
+
+function matchLocation(
+  a: string,
+  b: string,
+  suffixes: readonly string[],
+  normalize: (path: string) => string,
+): boolean {
   const urlA = normalizeUrlForMatch(a);
   const urlB = normalizeUrlForMatch(b);
   if (!(urlA && urlB)) {
@@ -65,8 +80,8 @@ export function urlsRoughlyMatch(a: string, b: string): boolean {
   if (urlA.origin !== urlB.origin) {
     return false;
   }
-  const pathA = normalizePathWithRedirect(urlA.pathname);
-  const pathB = normalizePathWithRedirect(urlB.pathname);
+  const pathA = normalize(urlA.pathname);
+  const pathB = normalize(urlB.pathname);
   if (pathA === pathB) {
     return true;
   }
@@ -78,9 +93,8 @@ export function urlsRoughlyMatch(a: string, b: string): boolean {
       return false;
     }
   }
-  const remainderA = segmentsA.slice(minLength);
-  const remainderB = segmentsB.slice(minLength);
-  return suffixSegmentsAllowed(remainderA) && suffixSegmentsAllowed(remainderB);
+  const longer = segmentsA.length > segmentsB.length ? segmentsA : segmentsB;
+  return longer.slice(minLength).every((segment) => suffixes.includes(segment));
 }
 
 export function buildWaitCandidateUrls(targetUrl: string, aliases?: readonly string[]): string[] {
@@ -103,11 +117,7 @@ export function buildWaitCandidateUrls(targetUrl: string, aliases?: readonly str
         candidates.add(alternative.toString());
       }
 
-      if (trimmedPath === "/auth") {
-        const signinVariant = new URL(withoutQuery.toString());
-        signinVariant.pathname = "/auth/signin";
-        candidates.add(signinVariant.toString());
-      } else if (trimmedPath === "/login") {
+      if (trimmedPath === "/auth" || trimmedPath === "/login") {
         const signinVariant = new URL(withoutQuery.toString());
         signinVariant.pathname = "/auth/signin";
         candidates.add(signinVariant.toString());
