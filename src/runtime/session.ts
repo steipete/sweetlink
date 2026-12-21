@@ -289,9 +289,6 @@ export function buildClickScript({
     "    composed: true",
     "  });",
     "  target.dispatchEvent(event);",
-    '  if (typeof target.click === "function") {',
-    "    target.click();",
-    "  }",
     '  return "clicked";',
     "})()",
   );

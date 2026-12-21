@@ -162,7 +162,7 @@ export function buildClickScript({ selector, scrollIntoView, bubbles, }) {
     if (scrollIntoView) {
         lines.push('  if (typeof target.scrollIntoView === "function") {', "    try {", '      target.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });', "    } catch {", "      target.scrollIntoView();", "    }", "  }");
     }
-    lines.push('  const event = new MouseEvent("click", {', "    view: window,", `    bubbles: ${bubbles},`, "    cancelable: true,", "    composed: true", "  });", "  target.dispatchEvent(event);", '  if (typeof target.click === "function") {', "    target.click();", "  }", '  return "clicked";', "})()");
+    lines.push('  const event = new MouseEvent("click", {', "    view: window,", `    bubbles: ${bubbles},`, "    cancelable: true,", "    composed: true", "  });", "  target.dispatchEvent(event);", '  return "clicked";', "})()");
     return lines.join("\n");
 }
 /** Shared guard ensuring candidates from selector discovery are valid. */

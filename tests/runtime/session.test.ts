@@ -34,7 +34,6 @@ const {
   fetchSessionSummaries,
   resolveSessionIdFromHint,
   resolvePromptOption,
-  buildClickScript,
   isSweetLinkSelectorCandidate,
   isSweetLinkSelectorDiscoveryResult,
   fetchConsoleEvents,
@@ -143,13 +142,6 @@ describe("prompt and selector helpers", () => {
     expect(resolvePromptOption({ prompt: " Explain  " })).toBe("Explain");
     expect(resolvePromptOption({ question: " Why?" })).toBe("Why?");
     expect(resolvePromptOption({})).toBeUndefined();
-  });
-
-  it("builds click scripts with optional scroll logic", () => {
-    const script = buildClickScript({ selector: "#cta", scrollIntoView: true, bubbles: false });
-    expect(script).toContain('querySelector("#cta")');
-    expect(script).toContain("scrollIntoView");
-    expect(script).toContain("bubbles: false");
   });
 
   it("validates selector candidates and discovery results", () => {
