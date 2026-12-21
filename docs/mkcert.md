@@ -22,13 +22,13 @@ Every project reuses those files. Deleting them forces SweetLink to regenerate a
 
 ## One-time setup
 
-1. Install mkcert + nss (if you haven’t already):
+1. Install [mkcert](https://github.com/FiloSottile/mkcert#installation) on PATH. On Windows, add the absolute directory containing `mkcert.exe` to PATH. On macOS, run
    ```bash
    brew install mkcert nss
    ```
 2. Run the SweetLink helper:
    ```bash
-   pnpm sweetlink trust-ca
+   node dist/src/index.js trust-ca
    ```
    That executes `mkcert -install` so the OS trust stores know about the local CA.
 3. In **each browser profile you care about**, visit:
@@ -65,7 +65,7 @@ export SWEETLINK_CAROOT=/path/to/certs
 ## Troubleshooting
 
 - **Still seeing warnings after trusting**: make sure you trusted the CA in the same profile the automation uses (e.g., the remote-debugging profile). Some automation contexts spawn a fresh profile each time—consider launching a dedicated Chrome via `pnpm sweetlink open --controlled` so the CLI manages the profile.
-- **mkcert not found**: install it first (`brew install mkcert nss`). The daemon stops with an error otherwise.
+- If the daemon reports a missing executable, run `mkcert -version` in the same terminal. First startup runs `mkcert -install` directly. When both certificate files exist, the daemon reuses them without invoking mkcert.
 - **Need to reset**: delete `~/.sweetlink/certs/*` and re-run `pnpm sweetlink trust-ca`.
 
 Once the CA is trusted and the daemon certificate exists, every project (and the example app) can attach via HTTPS without manual certificate juggling.
