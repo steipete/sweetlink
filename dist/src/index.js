@@ -141,7 +141,7 @@ program
     .option("--url <url>", "Alias for --app-url")
     .addOption(new Option("--port <number>", "Override local app port (defaults to config or 3000)").argParser(parseCliPort))
     .option("-d, --daemon-url <url>", "SweetLink daemon base URL", defaultDaemonUrl)
-    .option("-k, --admin-key <key>", "Optional admin API key (defaults to SWEETLINK_LOCAL_ADMIN_API_KEY or SWEETLINK_ADMIN_API_KEY env; falls back to legacy SWEETISTICS_* keys)", defaultAdminKey)
+    .addOption(new Option("-k, --admin-key <key>", "Optional admin API key (defaults to SWEETLINK_LOCAL_ADMIN_API_KEY or SWEETLINK_ADMIN_API_KEY env; falls back to legacy SWEETISTICS_* keys)").default(defaultAdminKey, defaultAdminKey ? "[configured]" : undefined))
     .option("--oauth-script <path>", "Absolute or relative path to an OAuth automation script (ESM module). Overrides config/env defaults.");
 program
     .command("sessions")

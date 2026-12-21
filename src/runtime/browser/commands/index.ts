@@ -7,7 +7,7 @@ import type {
   SweetLinkConsoleLevel,
   SweetLinkScreenshotCommand,
   SweetLinkSelectorDiscoveryCommand,
-} from "@sweetlink/shared";
+} from "../../../../shared/src/index.js";
 import { loadDefaultExportFromUrl } from "../module-loader.js";
 import { discoverSelectorCandidates } from "../selector-discovery.js";
 import type { SweetLinkScreenshotHooks } from "../types.js";

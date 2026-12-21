@@ -15,7 +15,6 @@ import {
   DEFAULT_STATUS_SNAPSHOT,
   type SweetLinkClient,
   type SweetLinkClientOptions,
-  type SweetLinkCommandResult,
   type SweetLinkHandshakeResponse,
   type SweetLinkServerCommandMessage,
   type SweetLinkServerMessage,
@@ -228,6 +227,7 @@ class SweetLinkBrowserClient implements SweetLinkClient {
       };
 
       const handleMessage = (event: MessageEvent) => {
+        if (this.currentSession !== sessionReference) return;
         try {
           const parsedPayload: unknown = JSON.parse(event.data as string);
           if (!parsedPayload || typeof parsedPayload !== "object") {
@@ -236,7 +236,7 @@ class SweetLinkBrowserClient implements SweetLinkClient {
           const payload = parsedPayload as SweetLinkServerMessage;
           this.logger.info("[SweetLink] server message kind", (payload as { kind?: unknown }).kind);
           if (payload.kind === "command") {
-            this.handleServerCommand(payload).catch((error: unknown) => {
+            this.handleServerCommand(payload, socket).catch((error: unknown) => {
               this.logger.error("[SweetLink] command error", error);
             });
             return;
@@ -255,6 +255,10 @@ class SweetLinkBrowserClient implements SweetLinkClient {
 
       const handleError = (event: Event) => {
         cleanup();
+        if (this.currentSession !== sessionReference) {
+          resolve();
+          return;
+        }
         const message = (event as ErrorEvent).message || "unknown error";
         this.announceStatus("error", { reason: message });
         reject(new Error(`SweetLink socket error: ${message}`));
@@ -262,6 +266,14 @@ class SweetLinkBrowserClient implements SweetLinkClient {
 
       const handleClose = (event: CloseEvent) => {
         cleanup();
+        // Closing the previous socket can finish after its replacement has connected.
+        if (this.currentSession !== sessionReference) {
+          resolve();
+          return;
+        }
+        if (!sessionReference.socket) {
+          reject(new Error("SweetLink socket closed before opening"));
+        }
         const closeInfo = { code: event.code, reason: event.reason, wasClean: event.wasClean };
         this.logger.warn("[SweetLink] socket closed", closeInfo);
         this.teardown(
@@ -300,22 +312,18 @@ class SweetLinkBrowserClient implements SweetLinkClient {
     socket.send(JSON.stringify(payload));
   }
 
-  private async handleServerCommand(message: SweetLinkServerCommandMessage) {
+  private async handleServerCommand(message: SweetLinkServerCommandMessage, socket: WebSocket) {
     const result = await this.commandExecutor.execute(message.command);
-    this.postCommandResult(message.sessionId, result);
-  }
-
-  private postCommandResult(sessionId: string, result: SweetLinkCommandResult) {
-    if (!this.currentSession?.socket || this.currentSession.socket.readyState !== WebSocket.OPEN) {
+    if (this.currentSession?.socket !== socket || socket.readyState !== WebSocket.OPEN) {
       this.logger.warn("[SweetLink] socket not ready for command response");
       return;
     }
     const payload = {
       kind: "commandResult" as const,
-      sessionId,
+      sessionId: message.sessionId,
       result,
     };
-    this.currentSession.socket.send(JSON.stringify(payload));
+    socket.send(JSON.stringify(payload));
   }
 
   private handleMetadataMessage(payload: Extract<SweetLinkServerMessage, { kind: "metadata" }>) {

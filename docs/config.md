@@ -18,7 +18,7 @@ This guide documents every supported key for the config file and environment ove
 | Key | Type | Description |
 | --- | --- | --- |
 | `appLabel` | string | Friendly display name used in CLI help, prompts, and diagnostics. CLI flag `--app-label` and `SWEETLINK_APP_LABEL` override it. |
-| `appUrl` | string | Base URL SweetLink uses for development runs (`--env dev`). CLI flag `--app-url` overrides it. |
+| `appUrl` | string | Base URL for development runs. An explicit `--app-url` or global `--url` takes precedence over `--port`, which rewrites the configured or default URL. |
 | `prodUrl` | string | Base URL for production runs (`--env prod`). Defaults to the same origin as `appUrl` unless `SWEETLINK_PROD_URL` or the config overrides it. |
 | `daemonUrl` | string | SweetLink daemon origin (defaults to `https://localhost:4455`). CLI flag `--daemon-url` overrides it. |
 | `adminKey` | string | Admin API key used for CLI token requests. Provide it via `--admin-key`, `SWEETLINK_LOCAL_ADMIN_API_KEY` (preferred), `SWEETLINK_ADMIN_API_KEY`, or the legacy `SWEETISTICS_*` variables. |

@@ -1,4 +1,4 @@
-import type { SweetLinkCommand, SweetLinkCommandResult } from "@sweetlink/shared";
+import type { SweetLinkCommand, SweetLinkCommandResult } from "../../../../shared/src/index.js";
 import type { SweetLinkScreenshotHooks } from "../types.js";
 export interface CommandExecutor {
     execute(command: SweetLinkCommand): Promise<SweetLinkCommandResult>;

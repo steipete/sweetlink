@@ -1,4 +1,4 @@
-import type { SweetLinkScreenshotCommand } from "@sweetlink/shared";
+import type { SweetLinkScreenshotCommand } from "../../../../shared/src/index.js";
 import { z } from "zod";
 import { loadDefaultExportFromUrl } from "../module-loader.js";
 import type { ScreenshotTargetInfo } from "../types.js";

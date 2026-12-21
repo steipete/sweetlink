@@ -2,7 +2,7 @@ import type {
   SweetLinkConsoleEvent as SharedSweetLinkConsoleEvent,
   SweetLinkCommand,
   SweetLinkScreenshotResultData,
-} from "@sweetlink/shared";
+} from "../../../shared/src/index.js";
 
 export type SweetLinkClientStatus = "idle" | "connecting" | "connected" | "error";
 
@@ -114,4 +114,4 @@ export type {
   SweetLinkScreenshotResultData,
   SweetLinkServerCommandMessage,
   SweetLinkServerMessage,
-} from "@sweetlink/shared";
+} from "../../../shared/src/index.js";

@@ -1,4 +1,4 @@
-import type { SweetLinkScreenshotResultData } from "@sweetlink/shared";
+import type { SweetLinkScreenshotResultData } from "../../../../../shared/src/index.js";
 import { getBrowserWindow } from "../../utils/environment.js";
 import { commandSelectorSummary, HTML2CANVAS_TARGET_ATTR } from "../targets.js";
 import {

@@ -1,4 +1,4 @@
-import type { SweetLinkConsoleEvent as SharedSweetLinkConsoleEvent, SweetLinkCommand, SweetLinkScreenshotResultData } from "@sweetlink/shared";
+import type { SweetLinkConsoleEvent as SharedSweetLinkConsoleEvent, SweetLinkCommand, SweetLinkScreenshotResultData } from "../../../shared/src/index.js";
 export type SweetLinkClientStatus = "idle" | "connecting" | "connected" | "error";
 export interface SweetLinkStatusSnapshot {
     readonly status: SweetLinkClientStatus;
@@ -92,5 +92,5 @@ export interface ScreenshotTargetInfo {
         height: number;
     };
 }
-export type { SweetLinkCommand, SweetLinkCommandResult, SweetLinkConsoleEvent, SweetLinkScreenshotRenderer, SweetLinkScreenshotResultData, SweetLinkServerCommandMessage, SweetLinkServerMessage, } from "@sweetlink/shared";
+export type { SweetLinkCommand, SweetLinkCommandResult, SweetLinkConsoleEvent, SweetLinkScreenshotRenderer, SweetLinkScreenshotResultData, SweetLinkServerCommandMessage, SweetLinkServerMessage, } from "../../../shared/src/index.js";
 //# sourceMappingURL=types.d.ts.map

@@ -1,4 +1,4 @@
-import type { SweetLinkConsoleLevel } from "@sweetlink/shared";
+import type { SweetLinkConsoleLevel } from "../../../../shared/src/index.js";
 
 export const CONSOLE_LEVELS: SweetLinkConsoleLevel[] = ["log", "info", "warn", "error", "debug"];
 

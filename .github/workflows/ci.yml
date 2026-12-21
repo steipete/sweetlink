@@ -46,6 +46,7 @@ jobs:
 
       - name: Check built entrypoints
         run: |
+          pnpm exec tsc --ignoreConfig --noEmit --strict --module nodenext --target es2023 tests/browser-consumer.mts
           node dist/src/index.js --help
           node dist/daemon/src/index.js --help
 
