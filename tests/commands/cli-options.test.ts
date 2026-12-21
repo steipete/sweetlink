@@ -38,3 +38,9 @@ it.each([
   expect(result.status).toBe(1);
   expect(result.stderr).toContain(`${origin} did not respond`);
 });
+
+it("forwards arguments to the packaged daemon without relying on a global executable", () => {
+  const result = run("daemon", "--", "--help");
+  expect(result.status).toBe(0);
+  expect(result.stdout).toContain("Usage: sweetlinkd");
+});

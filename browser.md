@@ -1,118 +1,46 @@
----
-summary: 'How to embed the SweetLink browser runtime into your web app using the open-source client bundle.'
----
+# SweetLink browser runtime
 
-# SweetLink Browser Runtime
+Install `sweetlink` in your application and import the client from `sweetlink/runtime/browser`. The package includes its shared declarations. Use the browser entrypoint in client code to avoid loading the Node CLI.
 
-Import browser types directly from `sweetlink/runtime/browser`. The package includes the shared declarations. When you replace an active session, late events from its old socket no longer affect the new connection.
+## Start a session
 
-SweetLink now ships a browser-ready runtime so any app can bootstrap the in-tab client without copying the Sweetistics monorepo glue. The runtime lives under `sweetlink/runtime/browser` and provides the exact session features used in production.
-
-## Installation
-
-```bash
-pnpm add sweetlink
-```
-
-> The package already declares the correct dependencies (`arkregex`, `es-toolkit`, etc.). When you consume it from another repo you still need to expose the daemon handshake endpoint described below.
-
-## Quick Start
+The following example expects an [authenticated backend](docs/backend.md) that returns an expiry in **seconds** since the Unix epoch, as the [demo](examples/basic-web/server/handshake.ts) does.
 
 ```ts
-// app/sweetlink/client.ts
 import {
   createSessionStorageAdapter,
   createSweetLinkClient,
-  type SweetLinkSessionBootstrap,
-} from 'sweetlink/runtime/browser';
+  type SweetLinkHandshakeResponse,
+} from "sweetlink/runtime/browser";
+
+async function handshake(): Promise<SweetLinkHandshakeResponse> {
+  const response = await fetch("/api/sweetlink/handshake", { method: "POST" });
+  if (!response.ok) throw new Error(`Handshake failed (${response.status})`);
+  return response.json();
+}
 
 const storage = createSessionStorageAdapter();
-
-export const sweetLinkClient = createSweetLinkClient({
+const client = createSweetLinkClient({
   storage,
-  status: {
-    onStatusSnapshot: (snapshot) => {
-      // feed into your Zustand/mobx store, postMessage, etc.
-    },
-  },
-  autoReconnectHandshake: async () => {
-    const response = await fetch('/api/admin/sweetlink/remote-handshake', { method: 'POST' });
-    if (!response.ok) {
-      throw new Error(`Handshake failed: ${response.status} ${response.statusText}`);
-    }
-    return (await response.json()) as SweetLinkSessionBootstrap;
-  },
+  status: { onStatusSnapshot: ({ status, codename }) => console.info(status, codename) },
+  autoReconnectHandshake: handshake,
 });
-```
 
-Then, from your activation hook:
-
-```ts
-import { sweetLinkClient } from '@/sweetlink/client';
-
-await sweetLinkClient.startSession({
-  sessionId,
-  sessionToken,
-  socketUrl,
-  expiresAtMs,
-  codename,
-});
-```
-
-The runtime takes care of:
-
-- WebSocket lifecycle + heartbeats
-- Console buffering/flush
-- Screenshot hooks/renderers (html2canvas + dom-to-image)
-- Selector discovery
-- Screenshot pre-hooks (`scrollIntoView`, `waitForSelector`, custom scripts)
-- Auto-reconnect with exponential backoff and stored-session resume
-
-## Storage & Status Adapters
-
-- **Storage** – provide your own adapter (sessionStorage, IndexedDB, cookies) by implementing the `SweetLinkStorageAdapter` interface. The built-in `createSessionStorageAdapter()` mirrors the Sweetistics behaviour and enforces the expiry safety margin.
-- **Status** – pass callbacks/listeners via the `status` option to mirror connection state in your UI. The runtime already emits `CustomEvent('sweetlink:status')`; hook that if you prefer DOM events over direct callbacks.
-
-## Handshake Endpoint
-
-The runtime only needs a POST endpoint that returns `{ sessionId, sessionToken, socketUrl, expiresAt }`. In Next.js you can reuse `@sweetlink/shared` helpers to mint tokens:
-
-```ts
-import {
-  createSweetLinkSessionId,
-  SWEETLINK_SESSION_EXP_SECONDS,
-  signSweetLinkToken,
-} from '@sweetlink/shared';
-
-export async function POST() {
-  const sessionId = createSweetLinkSessionId();
-  const token = signSweetLinkToken({ secret, sessionId, scope: 'session', ttlSeconds: SWEETLINK_SESSION_EXP_SECONDS });
-
-  return NextResponse.json({
-    sessionId,
-    sessionToken: token,
-    socketUrl: process.env.SWEETLINK_DAEMON_URL ?? 'https://localhost:4455',
-    expiresAt: Date.now() + SWEETLINK_SESSION_EXP_SECONDS * 1000,
+export async function enableSweetLink() {
+  const session = await handshake();
+  await client.startSession({
+    ...session,
+    expiresAtMs: session.expiresAt == null ? null : session.expiresAt * 1000,
   });
 }
 ```
 
-## Testing Helpers
+Call `enableSweetLink()` from an authorized operator action. Keep one client per page. A new session replaces the previous connection, and late events from the old socket do not disconnect its replacement. Call `client.teardown("manual", { scheduleReconnect: false })` to disconnect without scheduling a retry. Clear the adapter as well when the operator signs out.
 
-Import `sweetLinkBrowserTestHelpers` for unit tests:
+## Storage and status
 
-```ts
-import { sweetLinkBrowserTestHelpers } from 'sweetlink/runtime/browser';
+The default adapter uses session storage. `isStoredSessionFresh` checks whether a stored session is more than five seconds from expiry. A custom adapter implements `load`, `save` and `clear`, with optional `updateCodename` and `isFresh` methods.
 
-const { createHookRunner, stripDataUrlPrefix, commandSelectorSummary } = sweetLinkBrowserTestHelpers;
-```
+The status snapshot contains `status`, `reason` and `codename`. A page can observe the default `sweetlink:status` event or supply a status adapter. See [integration](docs/integration.md) for the CLI activation signals and [the demo client](examples/basic-web/src/main.ts) for resuming a stored session.
 
-These match the helpers that previously lived under `__sweetlinkTestApi`, so existing tests can continue to stub/snapshot screenshot helpers without poking private module scope.
-
-## When To Use The Runtime
-
-- Building your own dashboard that needs “Enable SweetLink” without copying 1.5k LOC.
-- Shipping SweetLink integration in extensions/desktop shells that lean on shared React code.
-- Writing automated demos where the CLI starts a session and your web app lazily connects.
-
-When you need lower-level access (custom renderers, alternative screenshot transports), use the public `sweetlink/runtime/browser` export rather than private submodules.
+The `sweetLinkBrowserTestHelpers` export exposes `createHookRunner`, `stripDataUrlPrefix` and `commandSelectorSummary` for integration tests.
