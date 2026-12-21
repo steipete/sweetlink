@@ -108,40 +108,11 @@ function findConfigPath(initialDirectory: string): string | null {
   return null;
 }
 
-function normalizeConfig(
-  raw: Record<string, unknown>,
-  baseDirectory: string | null,
-): SweetLinkFileConfig {
+function normalizeConfig(raw: Record<string, unknown>, baseDirectory: string): SweetLinkFileConfig {
   const config: SweetLinkFileConfig = {};
-  if (typeof raw.appLabel === "string") {
-    const trimmed = raw.appLabel.trim();
-    if (trimmed.length > 0) {
-      config.appLabel = trimmed;
-    }
-  }
-  if (typeof raw.appUrl === "string") {
-    const trimmed = raw.appUrl.trim();
-    if (trimmed.length > 0) {
-      config.appUrl = trimmed;
-    }
-  }
-  if (typeof raw.prodUrl === "string") {
-    const trimmed = raw.prodUrl.trim();
-    if (trimmed.length > 0) {
-      config.prodUrl = trimmed;
-    }
-  }
-  if (typeof raw.daemonUrl === "string") {
-    const trimmed = raw.daemonUrl.trim();
-    if (trimmed.length > 0) {
-      config.daemonUrl = trimmed;
-    }
-  }
-  if (typeof raw.adminKey === "string") {
-    const trimmed = raw.adminKey.trim();
-    if (trimmed.length > 0) {
-      config.adminKey = trimmed;
-    }
+  for (const key of ["appLabel", "appUrl", "prodUrl", "daemonUrl", "adminKey"] as const) {
+    const value = normalizeOptionalString(raw[key]);
+    if (value) config[key] = value;
   }
   if (typeof raw.port === "number" && Number.isFinite(raw.port) && raw.port > 0) {
     config.port = Math.floor(raw.port);
@@ -170,41 +141,18 @@ function normalizeConfig(
   if (servers.length > 0) {
     config.servers = servers;
   }
-  if (typeof raw.oauthScript === "string") {
-    const trimmed = raw.oauthScript.trim();
-    if (trimmed.length > 0) {
-      const resolved = resolveConfigPath(trimmed, baseDirectory);
-      config.oauthScript = resolved;
-    }
-  }
+  const script = normalizeOptionalString(raw.oauthScript);
+  if (script) config.oauthScript = resolveConfigPath(script, baseDirectory);
   return config;
 }
 
-function resolveConfigPath(candidate: string, baseDirectory: string | null): string {
-  if (path.isAbsolute(candidate)) {
-    return candidate;
-  }
-  const base = baseDirectory ?? process.cwd();
-  return path.resolve(base, candidate);
+function resolveConfigPath(value: string, baseDirectory: string): string {
+  return path.isAbsolute(value) ? value : path.resolve(baseDirectory, value);
 }
 
 function normalizeStringArray(value: unknown): string[] {
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    return trimmed.length > 0 ? [trimmed] : [];
-  }
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  return compact(
-    value.map((item) => {
-      if (typeof item !== "string") {
-        return null;
-      }
-      const trimmed = item.trim();
-      return trimmed.length > 0 ? trimmed : null;
-    }),
-  );
+  const items = Array.isArray(value) ? value : [value];
+  return compact(items.map(normalizeOptionalString));
 }
 
 function normalizeOptionalString(value: unknown): string | null {
@@ -302,10 +250,7 @@ function normalizeSmokeRoutesSection(value: unknown): SweetLinkSmokeRoutesConfig
   };
   return config;
 }
-function normalizeServersSection(
-  value: unknown,
-  baseDirectory: string | null,
-): SweetLinkServerConfig[] {
+function normalizeServersSection(value: unknown, baseDirectory: string): SweetLinkServerConfig[] {
   if (!Array.isArray(value)) {
     return [];
   }
@@ -322,17 +267,13 @@ function normalizeServersSection(
       const startCommand = normalizeCommandArray(record.start);
       const checkCommand = normalizeCommandArray(record.check);
       const timeoutMs = normalizeTimeout(record.timeoutMs);
-      const cwdRaw = typeof record.cwd === "string" ? record.cwd.trim() : "";
-      const cwdResolved =
-        cwdRaw.length > 0
-          ? resolveConfigPath(cwdRaw, baseDirectory)
-          : (baseDirectory ?? process.cwd());
+      const cwd = resolveConfigPath(normalizeOptionalString(record.cwd) ?? ".", baseDirectory);
 
       return {
         env: envCandidate,
         ...(startCommand ? { start: startCommand } : {}),
         ...(checkCommand ? { check: checkCommand } : {}),
-        ...(cwdResolved ? { cwd: cwdResolved } : {}),
+        cwd,
         ...(typeof timeoutMs === "number" ? { timeoutMs } : {}),
       };
     }),
@@ -340,29 +281,9 @@ function normalizeServersSection(
 }
 
 function normalizeCommandArray(value: unknown): string[] | null {
-  if (!value) {
-    return null;
-  }
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (trimmed.length === 0) {
-      return null;
-    }
-    return ["sh", "-c", trimmed];
-  }
-  if (!Array.isArray(value)) {
-    return null;
-  }
-  const command = compact(
-    value.map((item) => {
-      if (typeof item !== "string") {
-        return null;
-      }
-      const trimmed = item.trim();
-      return trimmed.length > 0 ? trimmed : null;
-    }),
-  );
-  return command.length > 0 ? command : null;
+  const command = normalizeStringArray(value);
+  if (!command.length) return null;
+  return typeof value === "string" ? ["sh", "-c", ...command] : command;
 }
 
 function normalizeTimeout(value: unknown): number | null {
@@ -378,40 +299,20 @@ function normalizeTimeout(value: unknown): number | null {
   return null;
 }
 
-function canonicalizeRedirectPath(value: string): string | null {
-  if (typeof value !== "string") {
-    return null;
-  }
-  let normalized = value.trim();
-  if (!normalized.startsWith("/")) {
-    normalized = `/${normalized}`;
-  }
-  normalized = normalized.replace(TRAILING_SLASH_PATTERN, "");
-  if (!normalized) {
-    return "/";
-  }
-  return normalized || "/";
+function canonicalizeRedirectPath(value: string): string {
+  const trimmed = value.trim().replace(TRAILING_SLASH_PATTERN, "");
+  return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
 }
 
 function normalizeRedirectsSection(value: unknown): SweetLinkRedirectsConfig | undefined {
   if (!value || typeof value !== "object") {
     return;
   }
-  const entries = Object.entries(value as Record<string, unknown>);
-  if (entries.length === 0) {
-    return;
-  }
   const redirects: Record<string, string> = {};
-  for (const [rawSource, rawTarget] of entries) {
-    if (typeof rawSource !== "string" || typeof rawTarget !== "string") {
-      continue;
+  for (const [source, target] of Object.entries(value)) {
+    if (typeof target === "string") {
+      redirects[canonicalizeRedirectPath(source)] = canonicalizeRedirectPath(target);
     }
-    const sourcePath = canonicalizeRedirectPath(rawSource);
-    const targetPath = canonicalizeRedirectPath(rawTarget);
-    if (!(sourcePath && targetPath)) {
-      continue;
-    }
-    redirects[sourcePath] = targetPath;
   }
   return Object.keys(redirects).length > 0 ? redirects : undefined;
 }

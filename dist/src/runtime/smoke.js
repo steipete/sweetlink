@@ -11,35 +11,6 @@ import { collectBootstrapDiagnostics, diagnosticsContainBlockingIssues, evaluate
 import { executeRunScriptCommand, fetchSessionSummaries, getSessionSummaryById, } from "./session.js";
 import { buildWaitCandidateUrls, configurePathRedirects, urlsRoughlyMatch } from "./url.js";
 const ABSOLUTE_URL_PATTERN = regex.as("^https?:", "i");
-const normalizeRouteList = (input) => {
-    if (typeof input === "string") {
-        const trimmed = input.trim();
-        return trimmed.length > 0 ? [trimmed] : [];
-    }
-    if (!Array.isArray(input)) {
-        return [];
-    }
-    return compact(input.map((route) => {
-        if (typeof route !== "string") {
-            return null;
-        }
-        const trimmed = route.trim();
-        return trimmed.length > 0 ? trimmed : null;
-    }));
-};
-const normalizeSmokePresets = (presets) => {
-    if (!presets || typeof presets !== "object") {
-        return {};
-    }
-    const result = {};
-    for (const [key, value] of Object.entries(presets)) {
-        const routes = normalizeRouteList(value);
-        if (routes.length > 0) {
-            result[key] = routes;
-        }
-    }
-    return result;
-};
 const SMOKE_PROGRESS_PATH = path.join(os.homedir(), ".sweetlink", "smoke-progress.json");
 const builtinSmokePresets = {
     main: ["timeline", "insights", "search", "pulse"],
@@ -59,29 +30,12 @@ const builtinSmokePresets = {
 };
 const { config: fileConfig } = loadSweetLinkFileConfig();
 configurePathRedirects(fileConfig.redirects);
-const configuredPresets = normalizeSmokePresets(fileConfig.smokeRoutes?.presets);
-export const SMOKE_ROUTE_PRESETS = {
-    ...builtinSmokePresets,
-    ...configuredPresets,
-};
-const getPresetRoutes = (name) => normalizeRouteList(SMOKE_ROUTE_PRESETS[name]);
-const configuredDefaults = normalizeRouteList(fileConfig.smokeRoutes?.defaults ?? []);
-const mainPresetRoutes = getPresetRoutes("main");
-const settingsPresetRoutes = getPresetRoutes("settings");
-const fallbackDefaults = [];
-if (mainPresetRoutes.length > 0) {
-    fallbackDefaults.push(...mainPresetRoutes);
-}
-else {
-    fallbackDefaults.push(...builtinSmokePresets.main);
-}
-if (settingsPresetRoutes.length > 0) {
-    fallbackDefaults.push(...settingsPresetRoutes);
-}
-else {
-    fallbackDefaults.push(...builtinSmokePresets.settings);
-}
-export const DEFAULT_SMOKE_ROUTES = configuredDefaults.length > 0 ? configuredDefaults : fallbackDefaults;
+const presets = { ...builtinSmokePresets, ...fileConfig.smokeRoutes?.presets };
+export const SMOKE_ROUTE_PRESETS = presets;
+export const DEFAULT_SMOKE_ROUTES = fileConfig.smokeRoutes?.defaults ?? [
+    ...presets.main,
+    ...presets.settings,
+];
 export const deriveSmokeRoutes = (raw, defaults) => {
     if (!raw || raw.trim().length === 0) {
         return [...defaults];
@@ -98,24 +52,20 @@ export const deriveSmokeRoutes = (raw, defaults) => {
     return uniqueRoutes.length > 0 ? uniqueRoutes : [...defaults];
 };
 const normalizeRoutePath = (route) => {
-    const routeValue = typeof route === "string" ? route : String(route ?? "");
-    if (!routeValue) {
-        return "/";
-    }
-    if (ABSOLUTE_URL_PATTERN.test(routeValue)) {
+    if (ABSOLUTE_URL_PATTERN.test(route)) {
         try {
-            const parsed = new URL(routeValue);
+            const parsed = new URL(route);
             return parsed.pathname || "/";
         }
         catch {
             return "/";
         }
     }
-    const trimmed = String.prototype.trim.call(routeValue);
+    const trimmed = route.trim();
     if (!trimmed) {
         return "/";
     }
-    const withSlash = String.prototype.startsWith.call(trimmed, "/") ? trimmed : `/${trimmed}`;
+    const withSlash = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
     return withSlash.replaceAll(/\/{2,}/g, "/");
 };
 export const buildSmokeRouteUrl = (base, route) => {
@@ -271,7 +221,7 @@ export const waitForSmokeRouteReady = async (params) => {
     }
     return lastDiagnostics;
 };
-function routesSignatureKey(routes) {
+export function computeSmokeRouteSignature(routes) {
     return JSON.stringify(routes);
 }
 async function readSmokeProgressFile() {
@@ -304,11 +254,8 @@ async function writeSmokeProgressFile(file) {
     const payload = JSON.stringify({ entries: file.entries }, null, 2);
     await writeFile(SMOKE_PROGRESS_PATH, payload, "utf8");
 }
-export function computeSmokeRouteSignature(routes) {
-    return routesSignatureKey(routes);
-}
 export async function loadSmokeProgressIndex(baseOrigin, routes) {
-    const signature = routesSignatureKey(routes);
+    const signature = computeSmokeRouteSignature(routes);
     const file = await readSmokeProgressFile();
     const match = file.entries.find((entry) => entry.baseOrigin === baseOrigin && entry.routesSignature === signature);
     if (match && Number.isInteger(match.nextIndex) && match.nextIndex >= 0) {
@@ -317,7 +264,7 @@ export async function loadSmokeProgressIndex(baseOrigin, routes) {
     return null;
 }
 export async function saveSmokeProgressIndex(baseOrigin, routes, nextIndex) {
-    const signature = routesSignatureKey(routes);
+    const signature = computeSmokeRouteSignature(routes);
     const file = await readSmokeProgressFile();
     const now = Date.now();
     const existingIndex = file.entries.findIndex((entry) => entry.baseOrigin === baseOrigin && entry.routesSignature === signature);
@@ -335,7 +282,7 @@ export async function saveSmokeProgressIndex(baseOrigin, routes, nextIndex) {
     await writeSmokeProgressFile(file);
 }
 export async function clearSmokeProgress(baseOrigin, routes) {
-    const signature = routesSignatureKey(routes);
+    const signature = computeSmokeRouteSignature(routes);
     const file = await readSmokeProgressFile();
     const filtered = file.entries.filter((entry) => !(entry.baseOrigin === baseOrigin && entry.routesSignature === signature));
     if (filtered.length === file.entries.length) {

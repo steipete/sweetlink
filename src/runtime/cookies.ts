@@ -19,8 +19,6 @@ export interface PuppeteerCookieParam {
   expires?: number;
 }
 
-let tldPatchedForLocalhost: boolean | undefined;
-
 const PROTOCOL_PREFIX_PATTERN = regex.as("^[a-z]+://", "i");
 const LEADING_DOT_PATTERN = regex.as(String.raw`^\.`);
 const SECURE_PREFIX_PATTERN = regex.as("^__Secure-");
@@ -40,8 +38,6 @@ const resolveOracleInlineCookiesFile = (): string | undefined => {
 
 /** Collects cookies from the main Chrome profile matching the provided URL. */
 export async function collectChromeCookies(targetUrl: string): Promise<PuppeteerCookieParam[]> {
-  await ensureTldPatchedForLocalhost();
-
   const debugCookies = cliEnv.cookieDebug;
   if (debugCookies) {
     console.log("Cookie sync debug enabled.");
@@ -87,7 +83,6 @@ export async function collectChromeCookies(targetUrl: string): Promise<Puppeteer
 export async function collectChromeCookiesForDomains(
   domains: readonly (string | undefined)[],
 ): Promise<Record<string, PuppeteerCookieParam[]>> {
-  await ensureTldPatchedForLocalhost();
   const debugCookies = cliEnv.cookieDebug;
   const results: Record<string, PuppeteerCookieParam[]> = {};
   const inlineCookiesFile = resolveOracleInlineCookiesFile();
@@ -489,33 +484,6 @@ function tryParseUrl(candidate: string): URL | null {
   }
 }
 
-async function ensureTldPatchedForLocalhost(): Promise<void> {
-  if (tldPatchedForLocalhost) {
-    return;
-  }
-  try {
-    const importedModule: unknown = await import("tldjs");
-    const tld = resolveTldModule(importedModule);
-    if (tld && typeof tld.getDomain === "function") {
-      const originalGetDomain = tld.getDomain.bind(tld);
-      tld.getDomain = (uri: string): string | null => {
-        const domain = originalGetDomain(uri);
-        if (domain) {
-          return domain;
-        }
-        try {
-          return new URL(uri).hostname ?? null;
-        } catch {
-          return null;
-        }
-      };
-      tldPatchedForLocalhost = true;
-    }
-  } catch (error) {
-    console.warn("Failed to patch tldjs for localhost support:", error);
-  }
-}
-
 function sweetCookieToChromeCookieRecord(cookie: Cookie): Record<string, unknown> {
   const record: Record<string, unknown> = {
     name: cookie.name,
@@ -540,24 +508,4 @@ function resolveCookieSourceBase(cookie: Cookie, fallback: URL): URL {
     }
   }
   return fallback;
-}
-
-type TldModuleWithGetDomain = { getDomain: (uri: string) => string | null };
-
-function resolveTldModule(value: unknown): TldModuleWithGetDomain | null {
-  if (typeof value !== "object" || value === null) {
-    return null;
-  }
-  const record = value as Record<string, unknown>;
-  if (typeof record.getDomain === "function") {
-    return record as TldModuleWithGetDomain;
-  }
-  const defaultExport = record.default;
-  if (typeof defaultExport === "object" && defaultExport !== null) {
-    const defaultRecord = defaultExport as Record<string, unknown>;
-    if (typeof defaultRecord.getDomain === "function") {
-      return defaultRecord as TldModuleWithGetDomain;
-    }
-  }
-  return null;
 }

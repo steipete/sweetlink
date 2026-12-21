@@ -215,9 +215,6 @@ importers:
       random-word-slugs:
         specifier: ^0.1.7
         version: 0.1.7
-      tldjs:
-        specifier: ^2.3.2
-        version: 2.3.2
       undici:
         specifier: ^8.14.1
         version: 8.14.1
@@ -1347,10 +1344,6 @@ packages:
     resolution: {integrity: sha512-jBrmx4lYmaC9k/mgPbylxs7kBUxHtD8256up+HjLaDFfXScKJQyil+SWXSvhAtT7XHo+yTVlpB81PGmHP8oLSQ==}
     engines: {node: ^20.0.0 || >=22.0.0}
 
-  tldjs@2.3.2:
-    resolution: {integrity: sha512-EORDwFMSZKrHPUVDhejCMDeAovRS5d8jZKiqALFiPp3cjKjEldPkxBY39ZSx3c45awz3RpKwJD1cCgGxEfy8/A==}
-    engines: {node: '>= 20'}
-
   tldts-core@7.5.5:
     resolution: {integrity: sha512-rEJz/8cJFY/bdF354gl14yxavbrIbvM+FcbkYVQ6CSCMQTJdUFUIm39TTWSiGPvcpQh7/F6qHrD3SkwwdgtDCw==}
 
@@ -2258,10 +2251,6 @@ snapshots:
       picomatch: 4.0.7
 
   tinypool@2.2.0: {}
-
-  tldjs@2.3.2:
-    dependencies:
-      punycode: 2.3.1
 
   tldts-core@7.5.5: {}
 

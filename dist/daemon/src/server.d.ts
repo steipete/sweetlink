@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { type SweetLinkCommandResult, type SweetLinkConsoleEvent, type SweetLinkSessionSummary } from "../../shared/src/index.js";
+import { type SweetLinkCommandResult as CommandResult, type SweetLinkConsoleEvent as ConsoleEvent, type SweetLinkSessionSummary } from "../../shared/src/index.js";
 import WebSocket from "ws";
 import { z } from "zod";
 declare const commandSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{
@@ -30,8 +30,6 @@ declare const commandSchema: z.ZodDiscriminatedUnion<[z.ZodObject<{
     limit: z.ZodOptional<z.ZodNumber>;
     includeHidden: z.ZodOptional<z.ZodBoolean>;
 }, z.core.$loose>], "type">;
-type ConsoleEvent = SweetLinkConsoleEvent;
-type CommandResult = SweetLinkCommandResult;
 type CommandWithoutId = z.infer<typeof commandSchema>;
 export declare function runDaemon(): Promise<void>;
 export declare class SweetLinkState {
