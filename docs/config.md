@@ -4,22 +4,20 @@ summary: 'SweetLink configuration reference covering sweetlink.json options, ove
 
 # SweetLink Configuration Guide
 
-SweetLink resolves its defaults from multiple sources (highest priority first):
+SweetLink applies the following precedence, highest first.
 
 1. CLI flags (`pnpm sweetlink ...`)
 2. `sweetlink.json` / `sweetlink.config.json` in the current or parent directories
 3. Environment variables (`SWEETLINK_*`)
 4. Built-in defaults (assume a local app on `http://localhost:3000`)
 
-This guide documents every supported key for the config file and environment overrides.
-
 ## Top-level Keys
 
 | Key | Type | Description |
 | --- | --- | --- |
-| `appLabel` | string | Friendly display name used in CLI help, prompts, and diagnostics. CLI flag `--app-label` and `SWEETLINK_APP_LABEL` override it. |
+| `appLabel` | string | Friendly display name used in CLI help, prompts, and diagnostics. Set with `--app-label`, the file or `SWEETLINK_APP_LABEL`. |
 | `appUrl` | string | Base URL for development runs. An explicit `--app-url` or global `--url` takes precedence over `--port`, which rewrites the configured or default URL. |
-| `prodUrl` | string | Base URL for production runs (`--env prod`). Defaults to the same origin as `appUrl` unless `SWEETLINK_PROD_URL` or the config overrides it. |
+| `prodUrl` | string | Base for `open --env prod`. Falls back to `SWEETLINK_PROD_URL`, then `SWEETLINK_APP_URL` and finally `http://localhost:3000`. |
 | `daemonUrl` | string | SweetLink daemon origin (defaults to `https://localhost:4455`). CLI flag `--daemon-url` overrides it. |
 | `adminKey` | string | Admin API key used for CLI token requests. Provide it via `--admin-key`, `SWEETLINK_LOCAL_ADMIN_API_KEY` (preferred), `SWEETLINK_ADMIN_API_KEY`, or the legacy `SWEETISTICS_*` variables. |
 | `devBootstrap` | object | Optional dev bootstrap config that lets SweetLink fetch a local admin key + dev login URL automatically. |
@@ -73,7 +71,7 @@ Use `servers` to let SweetLink start or probe your dev stack when it’s offline
 
 - `env` (string, required) – Matches the CLI environment (`dev`, `prod`, ...). SweetLink picks the entry whose `env` equals the current run.
 - `start` (array of strings, optional) – Command to launch your app. SweetLink spawns it detached (no output unless `SWEETLINK_DEBUG=1`).
-- `check` (array of strings, optional) – Command that returns `0` when the server is ready. If omitted, SweetLink falls back to HTTP `HEAD` probes using `appUrl` and `healthChecks.paths`.
+- `check` (array of strings, optional) – Command that returns `0` when the server is ready. If absent or unsuccessful, SweetLink tries HTTP `HEAD` probes using `appUrl` and `healthChecks.paths`.
 - `cwd` (string, optional) – Working directory for both commands (defaults to the directory containing `sweetlink.json`).
 - `timeoutMs` (number, optional) – How long to wait for the server to become healthy after running the start command. Defaults to 30000 (30 seconds).
 
@@ -106,28 +104,12 @@ This path points at an ESM module that exports `authorize(context)`. SweetLink l
 - `fetchTabs`, `evaluateInDevToolsTab` – Helpers for DevTools automation
 - `connectPuppeteer`, `resolvePuppeteerPage`, `waitForPageReady` – Puppeteer helpers
 
-See `examples/oauth/twitter-oauth-automation.ts` for a full example.
+See the [example script](../examples/oauth/twitter-oauth-automation.ts). Relative config paths resolve from the config directory. CLI and environment paths resolve from the working directory.
 
 ## Environment Variables
 
-Environment variables override config entries. Key ones include:
+The file takes precedence over `SWEETLINK_APP_LABEL`, `SWEETLINK_APP_URL`, `SWEETLINK_DAEMON_URL`, `SWEETLINK_PROD_URL` and `SWEETLINK_OAUTH_SCRIPT`. Use `SWEETLINK_DEBUG=1` for diagnostics. The daemon reads `SWEETLINK_PORT` for its listening port. The CLI's `--port` flag controls the application URL.
 
-- `SWEETLINK_APP_LABEL`, `SWEETLINK_APP_URL`, `SWEETLINK_DAEMON_URL`, `SWEETLINK_PROD_URL`
-- `SWEETLINK_OAUTH_SCRIPT`
-- `SWEETLINK_CA_PATH`, `SWEETLINK_CAROOT`
-- `SWEETLINK_DEBUG=1` (verbose logging)
+## Routes and redirects
 
-## Configuration Precedence
-
-When multiple sources provide a value, SweetLink applies this order:
-
-CLI flag → Config file → Environment variable → Built-in default.
-
-For example, `--oauth-script ./custom.ts` beats `sweetlink.json`’s `oauthScript`, which beats `SWEETLINK_OAUTH_SCRIPT`, which beats the hard-coded default (disabled).
-
-## Related Docs
-
-- `README.md` – End-user CLI guide, including smoke tests and examples.
-- `docs/cli/sweetlink.md` – Pointer to the canonical README.
-- `examples/oauth/twitter-oauth-automation.ts` – OAuth automation script template.
-- `redirects` — Optional object mapping source paths to their expected destination paths. SweetLink applies these rules when verifying smoke-test routes and DevTools navigations, so if your app immediately redirects `/` to `/timeline`, add `{ "/": "/timeline" }` to avoid false failures. Paths are normalized (leading slash, trailing slash trimmed) before comparison, and query parameters aren’t part of the rule.
+Built-in smoke presets include `main` (timeline, insights, search and pulse), `settings`, `billing-only` and `pulse-only`. A configured preset can replace a built-in one. Without `--routes`, the CLI uses `smokeRoutes.defaults` or the combined main and settings lists. The runtime normalizes redirect paths by adding a leading slash and trimming trailing slashes. It compares URL paths without query parameters.

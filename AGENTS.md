@@ -16,7 +16,7 @@
 - `pnpm build` – `tsc --project tsconfig.build.json` to emit `dist/`.
 - `pnpm test` – Vitest suites in `tests/`.
 - `pnpm lint` – Oxfmt and Oxlint over `src`, `shared/src`, `daemon/src`, `tests`.
-Run lint → test → build before sending changes.
+Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and the builds in `docs/testing.md` before sending changes.
 
 ## Coding Style & Naming Conventions
 - ESM + TypeScript; strict typing, avoid `any`. Prefer helpers in `shared/` and `runtime/`.
@@ -26,7 +26,7 @@ Run lint → test → build before sending changes.
 
 ## Testing Guidelines
 - Add/extend Vitest in `tests/**` (or `daemon/tests`). Name files `*.test.ts`.
-- Keep coverage near the ~80% snapshot in `docs/testing.md`; prioritize cookies, DevTools registry, screenshot paths when touching them.
+- Cover changed behavior with focused tests, especially for cookies, the DevTools registry and screenshots.
 - Prefer deterministic fixtures in `tests/fixtures` over network dependencies.
 
 ## Commit & Pull Request Guidelines
@@ -37,5 +37,5 @@ Run lint → test → build before sending changes.
 
 ## Security & Configuration Tips
 - Do not commit secrets; use env vars (`SWEETLINK_*`) and local files like `~/.sweetlink/secret.key`.
-- Base new configs on `sweetlink.example.json`; document keys in `docs/config.md`.
+- Use the example in `README.md` and document config keys in `docs/config.md`.
 - Trust the mkcert CA once per machine (`pnpm sweetlink trust-ca`) before hitting `https://localhost:4455`.

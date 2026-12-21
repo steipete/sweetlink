@@ -13,7 +13,7 @@ import { registerRunJsCommand } from "./commands/run-js.js";
 import { registerTrustCaCommand } from "./commands/trust-ca.js";
 import { resolveConfig } from "./core/config.js";
 import { loadSweetLinkFileConfig } from "./core/config-file.js";
-import { cloneProcessEnv, readCommandOptions } from "./core/env.js";
+import { readCommandOptions } from "./core/env.js";
 import { cleanupControlledChromeRegistry, registerControlledChromeInstance, } from "./devtools-registry.js";
 import { sweetLinkCliTestMode, sweetLinkDebug, sweetLinkEnv } from "./env.js";
 import { fetchJson } from "./http.js";
@@ -338,13 +338,13 @@ function runDaemonCommand(command) {
     const forwarded = passthroughIndex >= 0
         ? afterDaemon.slice(passthroughIndex + 1)
         : (command.args ?? []).filter((value) => typeof value === "string");
-    const child = spawn("sweetlinkd", forwarded, { stdio: "inherit", env: cloneProcessEnv() });
+    const extension = path.extname(__filename);
+    const entrypoint = path.resolve(__dirname, "../daemon/src", `index${extension}`);
+    const args = [entrypoint, ...forwarded];
+    if (extension === ".ts")
+        args.unshift("--import", import.meta.resolve("tsx"));
+    const child = spawn(process.execPath, args, { stdio: "inherit" });
     child.on("error", (error) => {
-        if (isErrnoException(error) && error.code === "ENOENT") {
-            console.error('Unable to find "sweetlinkd" on PATH. Try `pnpm exec sweetlinkd` instead.');
-            process.exitCode = 1;
-            return;
-        }
         console.error("Failed to launch sweetlinkd:", extractEventMessage(error));
         process.exitCode = 1;
     });

@@ -50,6 +50,8 @@
   },
   "scripts": {
     "dev": "tsx src/index.ts",
+    "sweetlink": "tsx src/index.ts",
+    "sweetlink:daemon": "tsx daemon/src/index.ts",
     "build": "tsc --project tsconfig.build.json",
     "test": "vitest run --config vitest.config.ts",
     "typecheck": "tsc --project tsconfig.json --noEmit",
