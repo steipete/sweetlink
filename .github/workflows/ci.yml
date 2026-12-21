@@ -50,6 +50,8 @@ jobs:
           node dist/src/index.js --help
           node dist/daemon/src/index.js --help
           node dist/src/index.js daemon -- --help
+          node daemon/dist/index.js --help > "$RUNNER_TEMP/workspace-daemon-help"
+          node dist/daemon/src/index.js --help | diff -u "$RUNNER_TEMP/workspace-daemon-help" -
 
   windows-tls:
     name: Windows TLS bootstrap

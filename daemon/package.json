@@ -33,7 +33,7 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/steipete/sweetlink.git",
-    "directory": "apps/sweetlink/daemon"
+    "directory": "daemon"
   },
   "bugs": {
     "url": "https://github.com/steipete/sweetlink/issues"
