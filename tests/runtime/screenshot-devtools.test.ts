@@ -55,6 +55,25 @@ const screenshotModule = await import("../../src/runtime/screenshot");
 const { attemptDevToolsCapture, tryDevToolsRecovery } = screenshotModule;
 
 describe("attemptDevToolsCapture", () => {
+  it("captures the full page when no selector is supplied", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true });
+    const result = await attemptDevToolsCapture({
+      devtoolsUrl: "http://localhost:9222/",
+      sessionUrl: "https://app.example.dev/dashboard",
+      quality: 0.75,
+      outputPath: "/tmp/full.jpg",
+    });
+    expect(result).toEqual({
+      width: 1600,
+      height: 900,
+      sizeKb: Buffer.byteLength("full-shot") / 1024,
+      renderer: "puppeteer",
+    });
+    expect(writeFileMock).toHaveBeenCalledWith("/tmp/full.jpg", Buffer.from("full-shot"), {
+      mode: 0o600,
+    });
+  });
+
   it("connects to DevTools and captures element screenshots", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true });
 
@@ -63,7 +82,6 @@ describe("attemptDevToolsCapture", () => {
       sessionUrl: "https://app.example.dev/dashboard",
       selector: "#top-posters",
       quality: 0.75,
-      mode: "element",
       outputPath: "/tmp/output.jpg",
     });
 
@@ -90,7 +108,6 @@ describe("tryDevToolsRecovery", () => {
       devtoolsUrl: "http://localhost:9222/",
       selector: "#top-posters",
       quality: 0.8,
-      mode: "element",
       outputPath: "/tmp/output.jpg",
       prompt: "Summarize latest metrics",
       suppressOutput: false,

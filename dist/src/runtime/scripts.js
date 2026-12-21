@@ -5,8 +5,7 @@ import { sweetLinkDebug } from "../env.js";
 /** Resolve inline or file-based JavaScript payloads for run-js commands. */
 export async function resolveScript(options, inline) {
     if (options.file) {
-        const fileContents = await readFile(options.file, "utf8");
-        return fileContents.toString();
+        return readFile(options.file, "utf8");
     }
     if (options.code && options.code.length > 0) {
         return options.code.join(" ");
@@ -31,13 +30,7 @@ export async function resolveHookSnippet(value) {
             throw new Error("Expected a file path after @ for --before-script.");
         }
         const absolute = path.isAbsolute(candidatePath) ? candidatePath : path.resolve(candidatePath);
-        const hookContents = await readFile(absolute, "utf8");
-        return hookContents.toString();
-    }
-    if (trimmed.startsWith("file://")) {
-        const filePath = trimmed.slice("file://".length);
-        const hookContents = await readFile(filePath, "utf8");
-        return hookContents.toString();
+        return readFile(absolute, "utf8");
     }
     return trimmed;
 }
@@ -48,7 +41,7 @@ export function renderCommandResult(result) {
         if (sweetLinkDebug) {
             console.log("[sweetlink] command result payload", result);
         }
-        if (hasCommandResultData(result)) {
+        if ("data" in result) {
             const formatted = formatResultData(result.data);
             if (formatted.includes("\n")) {
                 console.log(`Result:\n${formatted}`);
@@ -83,7 +76,6 @@ export function renderCommandResult(result) {
     }
     process.exitCode = 1;
 }
-const hasCommandResultData = (value) => typeof value === "object" && value !== null && "data" in value;
 /** Formats unknown result payloads safely for logging. */
 export function formatResultData(value) {
     if (value === undefined) {

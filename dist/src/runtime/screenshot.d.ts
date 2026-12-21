@@ -1,12 +1,10 @@
-import type { SweetLinkCommandResult, SweetLinkScreenshotRenderer } from "../../shared/src/index.js";
+import type { SweetLinkCommandResult, SweetLinkCommandResultError, SweetLinkScreenshotRenderer } from "../../shared/src/index.js";
 import type { CliConfig } from "../types.js";
-import type { SweetLinkConsoleDump } from "./session.js";
 export interface DevToolsCaptureOptions {
     readonly devtoolsUrl: string;
     readonly sessionUrl: string;
     readonly selector?: string;
     readonly quality: number;
-    readonly mode: "full" | "element";
     readonly outputPath: string;
 }
 export interface SweetLinkScreenshotResultPayload {
@@ -38,14 +36,13 @@ export type HtmlToImageFallbackOutcome = {
     readonly handled: true;
 } | {
     readonly handled: false;
-    readonly fallbackResult: SweetLinkCommandResult;
+    readonly fallbackResult: SweetLinkCommandResultError;
 };
 export type DevToolsRecoveryContext = {
     readonly sessionUrl?: string;
     readonly devtoolsUrl: string;
     readonly selector?: string;
     readonly quality: number;
-    readonly mode: "full" | "element";
     readonly outputPath: string;
     readonly prompt: string | undefined;
     readonly suppressOutput: boolean;
@@ -57,10 +54,6 @@ export declare function maybeDescribeScreenshot(prompt: string | undefined, imag
     silent?: boolean;
     appLabel?: string;
 }): Promise<void>;
-export declare function maybeAnalyzeConsoleWithPrompt(prompt: string | undefined, selector: string, events: SweetLinkConsoleDump[], options?: {
-    silent?: boolean;
-    appLabel?: string;
-}): Promise<boolean>;
 export declare function tryHtmlToImageFallback(context: ScreenshotFallbackContext & {
     readonly rendererOverride: SweetLinkScreenshotRenderer;
     readonly failureReason?: string | null;

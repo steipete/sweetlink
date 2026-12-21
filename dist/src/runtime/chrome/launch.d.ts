@@ -17,7 +17,4 @@ export declare function prepareChromeLaunch(platform: NodeJS.Platform, chromePat
     command: string;
     args: string[];
 };
-export declare function spawnChromeDetached(chromePath: string, chromeArgs: string[], options?: {
-    background?: boolean;
-}): Promise<void>;
 //# sourceMappingURL=launch.d.ts.map

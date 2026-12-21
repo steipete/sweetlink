@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { WebSocket } from "undici";
+import { extractPortFromUrl } from "./runtime/url.js";
 import { sweetLinkDebug } from "./env.js";
 
 const DEVTOOLS_REGISTRY_PATH = path.join(os.homedir(), ".sweetlink", "devtools-registry.json");
@@ -20,8 +21,6 @@ function normalizeDevtoolsUrl(input: string): string {
   return input.replace(TRAILING_SLASH_PATTERN, "");
 }
 
-const DEBUG_DEVTOOLS_REGISTRY = sweetLinkDebug;
-
 const parseDebuggerMessage = (raw: unknown): { id?: number } | null => {
   if (typeof raw !== "string") {
     return null;
@@ -29,7 +28,7 @@ const parseDebuggerMessage = (raw: unknown): { id?: number } | null => {
   try {
     return JSON.parse(raw) as { id?: number };
   } catch (error) {
-    if (DEBUG_DEVTOOLS_REGISTRY) {
+    if (sweetLinkDebug) {
       console.warn("[SweetLink CLI] Ignoring malformed DevTools message payload.", error);
     }
   }
@@ -68,22 +67,8 @@ export async function registerControlledChromeInstance(
   if (!userDataDirectory?.includes("sweetlink-chrome-")) {
     return;
   }
-  let portSegment: string | null = null;
-  try {
-    const parsed = new URL(devtoolsUrl);
-    if (parsed.port) {
-      portSegment = parsed.port;
-    } else if (parsed.protocol === "http:") {
-      portSegment = "80";
-    } else if (parsed.protocol === "https:") {
-      portSegment = "443";
-    } else {
-      portSegment = null;
-    }
-  } catch {
-    portSegment = null;
-  }
-  if (portSegment && !userDataDirectory.includes(`sweetlink-chrome-${portSegment}`)) {
+  const portSegment = extractPortFromUrl(devtoolsUrl);
+  if (portSegment !== null && !userDataDirectory.includes(`sweetlink-chrome-${portSegment}`)) {
     return;
   }
   const normalized = normalizeDevtoolsUrl(devtoolsUrl);
@@ -107,25 +92,10 @@ export async function cleanupControlledChromeRegistry(
 
   for (const entry of registry) {
     const normalizedEntryUrl = normalizeDevtoolsUrl(entry.devtoolsUrl);
-    let portSegment: string | null = null;
-    try {
-      const parsed = new URL(normalizedEntryUrl);
-      if (parsed.port) {
-        portSegment = parsed.port;
-      } else if (parsed.protocol === "http:") {
-        portSegment = "80";
-      } else if (parsed.protocol === "https:") {
-        portSegment = "443";
-      } else {
-        portSegment = null;
-      }
-    } catch {
-      portSegment = null;
-    }
-
+    const portSegment = extractPortFromUrl(normalizedEntryUrl);
     if (normalizedEntryUrl === normalizedActive) {
       if (
-        portSegment &&
+        portSegment !== null &&
         entry.userDataDirectory &&
         !entry.userDataDirectory.includes(`sweetlink-chrome-${portSegment}`)
       ) {
@@ -201,10 +171,7 @@ async function attemptCloseControlledChrome(devtoolsUrl: string): Promise<boolea
         socket.close();
         finish(new Error("DevTools close timeout"));
       }, 2000);
-      const maybeNodeTimer = timeout as unknown as Partial<NodeJS.Timeout>;
-      if (typeof maybeNodeTimer?.unref === "function") {
-        maybeNodeTimer.unref();
-      }
+      timeout.unref();
 
       socket.addEventListener("open", () => {
         socket.send(JSON.stringify({ id: 1, method: "Browser.close" }));
@@ -263,24 +230,7 @@ async function attemptCloseControlledChrome(devtoolsUrl: string): Promise<boolea
 }
 
 async function closeLingeringChromeProcesses(activeDevtoolsUrl: string | null): Promise<void> {
-  let activePort: string | null = null;
-  if (activeDevtoolsUrl) {
-    try {
-      const parsed = new URL(activeDevtoolsUrl);
-      if (parsed.port) {
-        activePort = parsed.port;
-      } else if (parsed.protocol === "http:") {
-        activePort = "80";
-      } else if (parsed.protocol === "https:") {
-        activePort = "443";
-      } else {
-        activePort = null;
-      }
-    } catch {
-      activePort = null;
-    }
-  }
-
+  const activePort = activeDevtoolsUrl ? extractPortFromUrl(activeDevtoolsUrl)?.toString() : null;
   const processed = new Set<string>();
   let entries: string[];
   try {

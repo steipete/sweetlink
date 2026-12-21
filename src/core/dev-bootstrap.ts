@@ -106,10 +106,6 @@ export async function loadDevBootstrap(config: CliConfig): Promise<DevBootstrapR
   return result;
 }
 
-export function getCachedDevBootstrap(): DevBootstrapResult | null {
-  return cachedBootstrap;
-}
-
 export function buildDevBootstrapLoginUrl(targetUrl: string): string | null {
   if (!cachedBootstrap?.loginPath) {
     return null;

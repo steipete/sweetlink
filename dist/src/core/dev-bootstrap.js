@@ -86,9 +86,6 @@ export async function loadDevBootstrap(config) {
     cachedBootstrap = result;
     return result;
 }
-export function getCachedDevBootstrap() {
-    return cachedBootstrap;
-}
 export function buildDevBootstrapLoginUrl(targetUrl) {
     if (!cachedBootstrap?.loginPath) {
         return null;

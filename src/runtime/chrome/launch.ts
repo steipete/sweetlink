@@ -9,10 +9,7 @@ import { findAvailablePort } from "./reuse.js";
 
 const DEFAULT_MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-export async function launchChrome(
-  target: string,
-  options: { foreground?: boolean } = {},
-): Promise<void> {
+function resolveChromePath(): string {
   const chromePath = cliEnv.chromePath ?? DEFAULT_MAC_CHROME;
   if (!existsSync(chromePath)) {
     throw new Error(
@@ -20,6 +17,14 @@ export async function launchChrome(
     );
   }
 
+  return chromePath;
+}
+
+export async function launchChrome(
+  target: string,
+  options: { foreground?: boolean } = {},
+): Promise<void> {
+  const chromePath = resolveChromePath();
   const background = process.platform === "darwin" && options.foreground !== true;
   await spawnChromeDetached(chromePath, ["--new-tab", target], { background });
 }
@@ -28,13 +33,7 @@ export async function launchControlledChrome(
   target: string,
   options: { port?: number; cookieSync: boolean; headless?: boolean; foreground?: boolean },
 ): Promise<{ port: number; userDataDir: string; devtoolsUrl: string }> {
-  const chromePath = cliEnv.chromePath ?? DEFAULT_MAC_CHROME;
-  if (!existsSync(chromePath)) {
-    throw new Error(
-      `Google Chrome is required but was not found at "${chromePath}". Set SWEETLINK_CHROME_PATH to override the location.`,
-    );
-  }
-
+  const chromePath = resolveChromePath();
   const port =
     options.port && !Number.isNaN(options.port) ? options.port : await findAvailablePort();
   const userDataDirectory = path.join(os.tmpdir(), `sweetlink-chrome-${port}-${Date.now()}`);
@@ -100,7 +99,7 @@ export function prepareChromeLaunch(
   return { command: chromePath, args: chromeArgs };
 }
 
-export async function spawnChromeDetached(
+async function spawnChromeDetached(
   chromePath: string,
   chromeArgs: string[],
   options: { background?: boolean } = {},

@@ -4,7 +4,7 @@ import { cliEnv } from "../../env.js";
 import { logDebugError } from "../../util/errors.js";
 import { loadDevToolsConfig, saveDevToolsConfig } from "../devtools.js";
 import { discoverDevToolsEndpoints } from "../devtools/cdp.js";
-import { urlsRoughlyMatch } from "../url.js";
+import { extractPortFromUrl, urlsRoughlyMatch } from "../url.js";
 import { primeControlledChromeCookies } from "./cookies.js";
 import { connectPuppeteerBrowser, navigatePuppeteerPage } from "./puppeteer.js";
 import { DEVTOOLS_PORT_SCAN_END, DEVTOOLS_PORT_SCAN_START, PUPPETEER_RELOAD_TIMEOUT_MS, } from "./reuse/constants.js";
@@ -81,9 +81,6 @@ export async function reuseExistingControlledChrome(target, options) {
                     continue;
                 }
                 targetPageInfo = { page: newPage, context: "new-tab" };
-            }
-            if (!targetPageInfo) {
-                continue;
             }
             if (options.bringToFront) {
                 try {
@@ -163,24 +160,5 @@ export async function persistDevToolsReuse(devtoolsUrl, port, target, userDataDi
         console.warn("Failed to persist DevTools config for reused session:", error);
     });
     return userDataDirectory;
-}
-export function extractPortFromUrl(devtoolsUrl) {
-    try {
-        const parsed = new URL(devtoolsUrl);
-        if (parsed.port) {
-            const value = Number(parsed.port);
-            return Number.isFinite(value) ? value : null;
-        }
-        if (parsed.protocol === "http:") {
-            return 80;
-        }
-        if (parsed.protocol === "https:") {
-            return 443;
-        }
-        return null;
-    }
-    catch {
-        return null;
-    }
 }
 //# sourceMappingURL=reuse.js.map
