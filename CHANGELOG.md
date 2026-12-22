@@ -2,7 +2,13 @@
 
 ## Unreleased
 
+## 0.3.0 — 2026-12-22
+
+**Highlights:** Keep inline admin keys out of option errors, reject blank browser targets, and check the daemon version with `sweetlinkd --version`.
+
+- Fix a credential leak in versions 0.1.0 through 0.2.9. Omitting the value after `--port` could print a following `--admin-key=…` to stderr. Rotate the key if that error appeared in shared logs.
 - Reject blank session IDs, selectors and option values, empty smoke route lists and invalid app ports before dispatch. Add `sweetlinkd --version` without starting a daemon.
+- Update Sweet Cookie, Vite, Oxlint and Oxfmt.
 
 ## 0.2.9 — 2026-12-21
 
