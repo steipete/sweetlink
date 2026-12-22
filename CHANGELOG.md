@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject blank session IDs, selectors and option values, empty smoke route lists and invalid app ports before dispatch. Add `sweetlinkd --version` without starting a daemon.
+
 ## 0.2.9 — 2026-12-21
 
 **Highlights:** Fix double clicks that left checkboxes unchanged, keep admin keys out of CLI help, and launch the bundled daemon without a global install.

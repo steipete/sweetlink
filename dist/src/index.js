@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync } from "node:fs";
+import { validateCliValues } from "./cli-values.js";
+import { packageVersion, repoRoot } from "./package-info.js";
 import { mkdir, rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { Command, CommanderError, Option } from "commander";
 import { compact, uniq } from "es-toolkit";
 import { createSweetLinkCommandId, } from "../shared/src/index.js";
@@ -32,33 +32,6 @@ import { buildScreenshotHooks } from "./screenshot-hooks.js";
 import { fetchCliToken } from "./token.js";
 import { describeAppForPrompt, formatAppLabel } from "./util/app-label.js";
 import { extractEventMessage, isErrnoException, logDebugError } from "./util/errors.js";
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-function resolveRepoRoot(startDir) {
-    let currentDir = startDir;
-    // Walk up until a package.json exists or we reach the filesystem root.
-    // This keeps the CLI working whether we run from `src` (tsx) or `dist/src`.
-    while (!existsSync(path.join(currentDir, "package.json"))) {
-        const parent = path.dirname(currentDir);
-        if (parent === currentDir) {
-            return startDir;
-        }
-        currentDir = parent;
-    }
-    return currentDir;
-}
-const repoRoot = resolveRepoRoot(__dirname);
-const packageJsonPath = path.join(repoRoot, "package.json");
-let packageVersion = "0.0.0";
-try {
-    const packageJson = JSON.parse(readFileSync(packageJsonPath, "utf8"));
-    if (typeof packageJson.version === "string") {
-        packageVersion = packageJson.version;
-    }
-}
-catch {
-    // Ignore and keep default version when package metadata can't be read.
-}
 const SESSION_RECOVERY_PATTERN = /session not found|session did not exist|session not available/i;
 const OAUTH_URL_PATTERN = /oauth|authorize/i;
 const TRAILING_SLASH_PATTERN = /\/?$/;
@@ -127,9 +100,9 @@ function applyPortToUrl(base, port) {
     }
 }
 function parseCliPort(value) {
-    const parsed = Number.parseInt(value, 10);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
-        throw new CommanderError(1, "InvalidPort", `--port expects a positive integer, received "${value}".`);
+    const parsed = Number(value);
+    if (!/^\d+$/.test(value.trim()) || parsed <= 0 || parsed > 65535) {
+        throw new CommanderError(1, "InvalidPort", "--port expects a valid port from 1 to 65535.");
     }
     return parsed;
 }
@@ -337,8 +310,8 @@ function runDaemonCommand(command) {
     const forwarded = passthroughIndex >= 0
         ? afterDaemon.slice(passthroughIndex + 1)
         : (command.args ?? []).filter((value) => typeof value === "string");
-    const extension = path.extname(__filename);
-    const entrypoint = path.resolve(__dirname, "../daemon/src", `index${extension}`);
+    const extension = path.extname(import.meta.filename);
+    const entrypoint = path.resolve(import.meta.dirname, "../daemon/src", `index${extension}`);
     const args = [entrypoint, ...forwarded];
     if (extension === ".ts")
         args.unshift("--import", import.meta.resolve("tsx"));
@@ -1040,6 +1013,7 @@ devtools
     .action(async (options, command) => {
     await devtoolsAuthorize(options, command);
 });
+validateCliValues(program);
 program.hook("preAction", () => {
     // Ensure commander does not swallow promise rejections so we can log helpful messages.
     process.on("unhandledRejection", (error) => {

@@ -11,6 +11,8 @@ SweetLink applies the following precedence, highest first.
 3. Environment variables (`SWEETLINK_*`)
 4. Built-in defaults (assume a local app on `http://localhost:3000`)
 
+Omit an optional flag to use its default. Explicit blank values, missing arguments and empty route lists fail before a command runs. This also applies to session IDs, screenshot selectors and selector scopes. Use `sweetlink --version` or `sweetlinkd --version` to check the installed version without starting a daemon.
+
 ## Top-level Keys
 
 | Key | Type | Description |

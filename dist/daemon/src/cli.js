@@ -8,7 +8,8 @@ export function formatDaemonHelp() {
         "Launch the SweetLink daemon process",
         "",
         "Options:",
-        "  -h, --help  display help for command",
+        "  -v, --version  show SweetLink version",
+        "  -h, --help     display help for command",
     ].join("\n");
 }
 //# sourceMappingURL=cli.js.map
