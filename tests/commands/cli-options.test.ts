@@ -16,6 +16,7 @@ function run(...args: string[]) {
       USERPROFILE: home,
       SystemRoot: process.env.SystemRoot,
       SWEETLINK_APP_URL: "http://127.0.0.1:1",
+      SWEETLINK_DAEMON_URL: "https://127.0.0.1:1",
       SWEETLINK_LOCAL_ADMIN_API_KEY: "synthetic-test-marker",
       SWEETLINK_CHROME_PATH: join(home, "no-browser"),
     },
@@ -43,4 +44,35 @@ it("forwards arguments to the packaged daemon without relying on a global execut
   const result = run("daemon", "--", "--help");
   expect(result.status).toBe(0);
   expect(result.stdout).toContain("Usage: sweetlinkd");
+});
+
+it.each([
+  ["selectors", "demo", "--scope", ""],
+  ["screenshot", "demo", "--selector=  "],
+  ["smoke", "--routes", ", "],
+  ["smoke", "--routes", "--resmue"],
+  ["click", "demo", "--selector", "--no-scroll"],
+  ["run-js", "demo", "--file", " "],
+  ["console", " ", "--json"],
+  ["devtools", "listen", "--session", ""],
+  ["--daemon-url=", "sessions"],
+  ["sessions", "--daemon-url", "--json"],
+  ["--port", "80oops", "sessions"],
+])("rejects incomplete scopes before dispatching %s", (...args: string[]) => {
+  const result = run(...args);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toMatch(/blank|requires a value|empty|valid port/);
+});
+
+it("reports the same package version through the daemon entry point", () => {
+  const result = run("daemon", "--", "--version");
+  expect(result.status).toBe(0);
+  expect(result.stdout).toBe(run("--version").stdout);
+});
+
+it("does not echo a following inline key when a global value is missing", () => {
+  const result = run("sessions", "--daemon-url", "--admin-key=synthetic-inline-marker");
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("--daemon-url requires a value");
+  expect(result.stderr).not.toContain("synthetic-inline-marker");
 });
