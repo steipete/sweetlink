@@ -189,8 +189,8 @@ importers:
   .:
     dependencies:
       '@steipete/sweet-cookie':
-        specifier: 0.5.1
-        version: 0.5.1
+        specifier: 0.6.0
+        version: 0.6.0
       arkregex:
         specifier: ^0.0.27
         version: 0.0.27
@@ -824,8 +824,8 @@ packages:
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
 
-  '@steipete/sweet-cookie@0.5.1':
-    resolution: {integrity: sha512-TRVnXqvRQmRUE9jjDZ1dwquDjA0HbhHx5/hqg6jKUEtY749umMWTbIqpitG2+WJqzuU8PHojkLYuRbdQDSkz2g==}
+  '@steipete/sweet-cookie@0.6.0':
+    resolution: {integrity: sha512-/07hD/eq/Sw+e9rW8utmMF6EJ4QqmBArSaSNj9R8oh95Hy/QgivFdP5W9MEDtQmdR3wvriGXyXxdLdRibJalqA==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -1792,7 +1792,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.1': {}
 
-  '@steipete/sweet-cookie@0.5.1': {}
+  '@steipete/sweet-cookie@0.6.0': {}
 
   '@types/chai@5.2.3':
     dependencies:

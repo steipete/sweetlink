@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Maintenance: update Sweet Cookie to 0.6.0. SweetLink continues to use the same library API.
+
 ## 0.3.0 — 2026-12-22
 
 **Highlights:** Keep inline admin keys out of option errors, reject blank browser targets, and check the daemon version with `sweetlinkd --version`.
